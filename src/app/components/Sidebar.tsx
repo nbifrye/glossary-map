@@ -8,6 +8,7 @@ import {
 import type { GlossarySummary } from "../../site/export.ts";
 import type { GraphData, GraphNode } from "../../site/graph-data.ts";
 import { normalize } from "../../site/search.ts";
+import { Icon } from "../icons.tsx";
 import { ClusterNote, ReferenceNote } from "../notes.tsx";
 import { appState, focusedCluster, navigate, stateHref } from "../store.ts";
 import type { AsyncState } from "../use-async.ts";
@@ -32,70 +33,85 @@ export function TermLink({ node }: { node: GraphNode }) {
 function Controls({ glossaries }: { glossaries: GlossarySummary[] }) {
 	const state = appState.value;
 	return (
-		<form class="controls" onSubmit={(event) => event.preventDefault()}>
-			<label for="control-glossary">用語集</label>
-			<select
-				id="control-glossary"
-				value={state.glossary ?? glossaries[0]?.id}
-				onChange={(event) => navigate({ glossary: event.currentTarget.value })}
-			>
-				{glossaries.map((glossary) => (
-					<option value={glossary.id}>{glossary.title}</option>
-				))}
-			</select>
-			<label for="control-view">表示</label>
-			<select
-				id="control-view"
-				value={state.term === undefined ? "full" : state.view}
-				disabled={state.term === undefined}
-				aria-describedby="control-view-hint"
-				onChange={(event) =>
-					navigate({
-						view:
-							event.currentTarget.value === "neighborhood"
-								? "neighborhood"
-								: "full",
-					})
-				}
-			>
-				<option value="full">全体グラフ</option>
-				<option value="neighborhood">周辺グラフ</option>
-			</select>
-			<p id="control-view-hint" class="hint">
+		<form class="section" onSubmit={(event) => event.preventDefault()}>
+			<h2 class="visually-hidden">表示の設定</h2>
+			<div class="field">
+				<label for="control-glossary">用語集</label>
+				<select
+					id="control-glossary"
+					value={state.glossary ?? glossaries[0]?.id}
+					onChange={(event) =>
+						navigate({ glossary: event.currentTarget.value })
+					}
+				>
+					{glossaries.map((glossary) => (
+						<option value={glossary.id}>{glossary.title}</option>
+					))}
+				</select>
+				<Icon name="dropDown" class="field-trailing" />
+			</div>
+			<div class="field">
+				<label for="control-view">表示</label>
+				<select
+					id="control-view"
+					value={state.term === undefined ? "full" : state.view}
+					disabled={state.term === undefined}
+					aria-describedby="control-view-hint"
+					onChange={(event) =>
+						navigate({
+							view:
+								event.currentTarget.value === "neighborhood"
+									? "neighborhood"
+									: "full",
+						})
+					}
+				>
+					<option value="full">全体グラフ</option>
+					<option value="neighborhood">周辺グラフ</option>
+				</select>
+				<Icon name="dropDown" class="field-trailing" />
+			</div>
+			<p id="control-view-hint" class="supporting-text">
 				周辺グラフは、用語を選んでいるときに表示できます。
 			</p>
-			<label for="control-cluster">用語群</label>
-			<select
-				id="control-cluster"
-				value={state.cluster}
-				onChange={(event) =>
-					navigate({
-						cluster:
-							event.currentTarget.value === "leiden" ? "leiden" : "louvain",
-					})
-				}
-			>
-				<option value="louvain">Louvain 法</option>
-				<option value="leiden">Leiden 法</option>
-			</select>
-			<label for="control-layout">配置</label>
-			<select
-				id="control-layout"
-				value={state.layout}
-				onChange={(event) => {
-					const value = event.currentTarget.value;
-					navigate({
-						layout:
-							value === "clusters" || value === "hierarchy"
-								? value
-								: "forceatlas2",
-					});
-				}}
-			>
-				<option value="forceatlas2">ForceAtlas2</option>
-				<option value="clusters">用語群別</option>
-				<option value="hierarchy">階層</option>
-			</select>
+			<div class="field">
+				<label for="control-cluster">用語群</label>
+				<select
+					id="control-cluster"
+					value={state.cluster}
+					onChange={(event) =>
+						navigate({
+							cluster:
+								event.currentTarget.value === "leiden" ? "leiden" : "louvain",
+						})
+					}
+				>
+					<option value="louvain">Louvain 法</option>
+					<option value="leiden">Leiden 法</option>
+				</select>
+				<Icon name="dropDown" class="field-trailing" />
+			</div>
+			<div class="field">
+				<label for="control-layout">配置</label>
+				<select
+					id="control-layout"
+					value={state.layout}
+					onChange={(event) => {
+						const value = event.currentTarget.value;
+						navigate({
+							layout:
+								value === "clusters" || value === "hierarchy"
+									? value
+									: "forceatlas2",
+						});
+					}}
+				>
+					<option value="forceatlas2">ForceAtlas2</option>
+					<option value="clusters">用語群別</option>
+					<option value="hierarchy">階層</option>
+				</select>
+				<Icon name="dropDown" class="field-trailing" />
+			</div>
 		</form>
 	);
 }
@@ -108,25 +124,36 @@ function Search({ graph }: { graph: GraphData }) {
 			? []
 			: graph.nodes.filter((node) => node.keywords.includes(normalized));
 	return (
-		<search class="search">
-			<label for="search-query">見出しと訳文で検索</label>
-			<input
-				id="search-query"
-				type="search"
-				autocomplete="off"
-				value={query}
-				onInput={(event) => setQuery(event.currentTarget.value)}
-			/>
-			<p aria-live="polite" class="hint">
+		<search class="section">
+			<h2 class="visually-hidden">検索</h2>
+			<div class="field">
+				<label for="search-query">見出しと訳文で検索</label>
+				<Icon name="search" class="field-leading" />
+				<input
+					id="search-query"
+					type="search"
+					autocomplete="off"
+					value={query}
+					onInput={(event) => setQuery(event.currentTarget.value)}
+				/>
+			</div>
+			<p aria-live="polite" class="supporting-text">
 				{normalized === ""
 					? ""
 					: `${results.length} 語の用語が見つかりました。`}
 			</p>
 			{results.length > 0 && (
-				<ul class="search-results">
+				<ul class="list search-results">
 					{results.map((node) => (
 						<li>
-							<TermLink node={node} />
+							<a class="list-item" href={stateHref({ term: node.slug })}>
+								<span class="headline" lang="en">
+									{node.heading}
+								</span>
+								{node.translation !== undefined && (
+									<span class="supporting">{node.translation}</span>
+								)}
+							</a>
 						</li>
 					))}
 				</ul>
@@ -175,7 +202,7 @@ function ClusterList({ graph }: { graph: GraphData }) {
 
 	const node = (index: number) => graph.nodes[index] as GraphNode;
 	return (
-		<section aria-labelledby="clusters-heading">
+		<section class="section" aria-labelledby="clusters-heading">
 			<h2 id="clusters-heading">用語群 ({CLUSTERING_NAMES[clustering]})</h2>
 			<p>
 				{groups.length} 個の用語群と、どの用語ともまとまらなかった{" "}
@@ -197,14 +224,21 @@ function ClusterList({ graph }: { graph: GraphData }) {
 							key={`${clustering}-${cluster}`}
 						>
 							<summary>
-								{color !== undefined && (
-									<Swatch color={CLUSTER_COLORS[color] ?? OTHER_COLOR} />
-								)}
-								用語群 {cluster + 1} ({members.length} 語、用語群内の参照{" "}
-								{references} 件)
+								<Swatch
+									color={
+										color === undefined
+											? OTHER_COLOR
+											: (CLUSTER_COLORS[color] ?? OTHER_COLOR)
+									}
+								/>
+								<span class="summary-text">
+									用語群 {cluster + 1} ({members.length} 語、用語群内の参照{" "}
+									{references} 件)
+								</span>
+								<Icon name="expandMore" class="expand-icon" />
 							</summary>
 							<h3>構成する用語</h3>
-							<ul>
+							<ul class="terms">
 								{members.map((member) => (
 									<li>
 										<TermLink node={node(member)} />
@@ -215,7 +249,7 @@ function ClusterList({ graph }: { graph: GraphData }) {
 							{edges.length === 0 ? (
 								<p>ありません。</p>
 							) : (
-								<ul>
+								<ul class="terms">
 									{edges.map((edge) => (
 										<li>
 											<TermLink node={node(edge.source)} />
@@ -232,9 +266,13 @@ function ClusterList({ graph }: { graph: GraphData }) {
 				{singles.length > 0 && (
 					<details key={`${clustering}-singles`}>
 						<summary>
-							どの用語ともまとまらなかった用語 ({singles.length} 語)
+							<Swatch color={OTHER_COLOR} />
+							<span class="summary-text">
+								どの用語ともまとまらなかった用語 ({singles.length} 語)
+							</span>
+							<Icon name="expandMore" class="expand-icon" />
 						</summary>
-						<ul>
+						<ul class="terms">
 							{singles.map(({ members }) =>
 								members.map((member) => (
 									<li>
@@ -253,7 +291,7 @@ function ClusterList({ graph }: { graph: GraphData }) {
 function About({ glossary }: { glossary: GlossarySummary }) {
 	const { source } = glossary;
 	return (
-		<section aria-labelledby="about-heading">
+		<section class="section" aria-labelledby="about-heading">
 			<h2 id="about-heading">この用語集について</h2>
 			<p>
 				{glossary.termCount} 語の用語と、{glossary.referenceCount}{" "}
@@ -277,7 +315,7 @@ function About({ glossary }: { glossary: GlossarySummary }) {
 				<dd>{source.retrieved}</dd>
 			</dl>
 			<h3>参照と判定する基準</h3>
-			<dl>
+			<dl class="criteria">
 				{glossary.criteria.map((criterion) => (
 					<>
 						<dt id={`criterion-${criterion.id}`}>
