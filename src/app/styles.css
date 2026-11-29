@@ -117,8 +117,7 @@ button.link {
 	color: #1a1a19;
 }
 
-.graph-status,
-.graph-placeholder {
+.graph-status {
 	margin: 0;
 	padding: 0.25rem 1rem;
 }

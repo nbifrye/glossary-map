@@ -29,9 +29,8 @@ export function App() {
 		glossary === undefined ? undefined : () => loadGraph(glossary.id),
 	);
 	const { term, view } = appState.value;
-	const wide = isWide.value;
-	// 周辺グラフは、用語を選んでいるときにだけ表示する。狭い画面では周辺グラフだけを表示する
-	const neighborhood = term !== undefined && (view === "neighborhood" || !wide);
+	// 周辺グラフは、用語を選んでいるときにだけ表示する
+	const neighborhood = term !== undefined && view === "neighborhood";
 	const termData = useAsync(
 		neighborhood && glossary !== undefined
 			? `${glossary.id}/${term}`
@@ -111,13 +110,7 @@ export function App() {
 					)}
 			</aside>
 			<main class="main" aria-label="グラフ">
-				{!wide && term === undefined ? (
-					<p class="graph-placeholder">
-						「検索と設定」から用語を選ぶと、その用語の周辺グラフを表示します。
-					</p>
-				) : (
-					<GraphPane data={graphData} term={term} />
-				)}
+				<GraphPane data={graphData} term={term} />
 			</main>
 			{detailOpen && glossary !== undefined && graph.status === "ready" && (
 				<aside id="detail" class="detail" aria-label="用語の詳細">
