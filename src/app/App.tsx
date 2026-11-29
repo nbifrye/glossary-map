@@ -4,6 +4,7 @@ import { loadGlossaries, loadGraph, loadTerm } from "./api.ts";
 import { DetailPanel } from "./components/DetailPanel.tsx";
 import { GraphPane } from "./components/GraphPane.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { Icon } from "./icons.tsx";
 import {
 	appState,
 	defaultGlossary,
@@ -68,11 +69,13 @@ export function App() {
 			data-detail={detailOpen ? "open" : undefined}
 			data-panel={openPanel.value}
 		>
-			<header class="app-header">
-				<h1>Glossary Map</h1>
+			<header class="top-app-bar">
 				<button
 					type="button"
-					class="narrow-only"
+					class="icon-button narrow-only"
+					aria-label={
+						openPanel.value === "sidebar" ? "グラフを表示" : "検索と設定"
+					}
 					aria-expanded={openPanel.value === "sidebar"}
 					aria-controls="sidebar"
 					onClick={() => {
@@ -80,17 +83,19 @@ export function App() {
 							openPanel.value === "sidebar" ? undefined : "sidebar";
 					}}
 				>
-					{openPanel.value === "sidebar" ? "グラフを表示" : "検索と設定"}
+					<Icon name={openPanel.value === "sidebar" ? "close" : "menu"} />
 				</button>
+				<h1>Glossary Map</h1>
 				{detailOpen && (
 					<button
 						type="button"
-						class="narrow-only"
+						class="text-button narrow-only"
 						aria-controls="detail"
 						onClick={() => {
 							openPanel.value = "detail";
 						}}
 					>
+						<Icon name="article" />
 						用語の詳細
 					</button>
 				)}

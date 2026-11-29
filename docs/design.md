@@ -30,6 +30,8 @@ Astro も比較しました。Astro の強みは、ページごとに HTML を�
 
 画面の部品は、[Preact](https://preactjs.com/) と [@preact/signals](https://www.npmjs.com/package/@preact/signals) で作ります。サイドバー・詳細パネル・検索結果・用語群の一覧は、URL で表す表示の状態に合わせて描画し直す必要があり、DOM を手で更新すると表示と状態が食い違いやすいためです。Preact は @preact/signals と合わせても gzip で約 10 KB と小さく、描画するのは標準の HTML 要素です。そのため、HTML と CSS の標準機能を優先する方針とも両立します。グラフは sigma.js で描画し、そのインスタンスは 1 つだけ作って使い続けます。
 
+画面のデザインは [Material Design 3](https://m3.material.io/) を基調にします。色・文字・形・操作したときの状態の表現は、Material Design 3 のデザイントークンを CSS のカスタムプロパティとして定義して使います。ライトとダークの配色は、`light-dark()` で切り替えます。コンポーネントのライブラリは使わず、必要な部品を HTML と CSS で作ります。実行時に `<style>` 要素を挿入してスタイルを適用するライブラリ (既定の構成の MUI など) は、インラインのスタイルを許可しない Content Security Policy と両立しないためです。グラフのノードの色は、用語群を見分けやすいように選んだ配色を、Material Design 3 の配色とは別に使います。
+
 ### グラフの描画
 
 グラフの描画には [sigma.js](https://www.sigmajs.org/) を、グラフのデータ構造には [Graphology](https://graphology.github.io/) を使います。sigma.js は WebGL で描画し、数千のノードと辺を扱う用途を想定して作られているため、約 2,000 語と約 10,000 件の参照という要件の規模に合います。

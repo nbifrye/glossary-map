@@ -4,6 +4,7 @@ import type { TermData, TermReference } from "../../site/export.ts";
 import { CLUSTERINGS, type GraphData } from "../../site/graph-data.ts";
 import { applyReferences } from "../../site/rich-text.ts";
 import { loadTerm } from "../api.ts";
+import { Icon } from "../icons.tsx";
 import { ReferenceNote } from "../notes.tsx";
 import {
 	appState,
@@ -92,17 +93,23 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 	const incomingTerms = new Set(term.incoming.map(({ term }) => term));
 	return (
 		<article aria-labelledby="detail-heading">
-			<h2 id="detail-heading" lang="en" tabIndex={-1} ref={heading}>
+			<h2
+				id="detail-heading"
+				class="term-title"
+				lang="en"
+				tabIndex={-1}
+				ref={heading}
+			>
 				{term.heading}
 			</h2>
 			{term.translation !== term.heading && (
-				<p class="translation">{term.translation}</p>
+				<p class="term-translation">{term.translation}</p>
 			)}
 			{term.definitions.map((definition, number) => (
-				<section>
+				<section class="card">
 					<h3>{multiple ? `定義 ${number + 1}` : "定義"}</h3>
 					<h4>原文</h4>
-					<div lang="en">
+					<div class="source" lang="en">
 						<RichText
 							blocks={applyReferences(
 								definition.source,
@@ -120,8 +127,9 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 					<div class="translation">
 						<RichText blocks={applyReferences(definition.translation, [])} />
 					</div>
-					<p>
-						原典の該当箇所:{" "}
+					<p class="location">
+						<Icon name="article" />
+						<span>原典の該当箇所:</span>{" "}
 						{definition.location.url !== undefined ? (
 							<a href={definition.location.url}>
 								{definition.location.label ?? "原典を開く"}
@@ -132,7 +140,7 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 					</p>
 				</section>
 			))}
-			<section>
+			<section class="panel-section">
 				<h3>参照</h3>
 				<ReferenceNote />
 				<h4>参照先 ({outgoingTerms.size} 語)</h4>
@@ -152,7 +160,7 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 					}
 				/>
 			</section>
-			<section>
+			<section class="panel-section">
 				<h3>所属する用語群</h3>
 				<dl class="fields">
 					{CLUSTERINGS.map((clustering) => {
@@ -166,7 +174,7 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 									{size >= 2 ? (
 										<button
 											type="button"
-											class="link"
+											class="tonal-button"
 											onClick={() => {
 												navigate({ cluster: clustering, term: term.slug });
 												focusedCluster.value = { cluster };
@@ -192,7 +200,9 @@ function EdgeDetail({ edge }: { edge: SelectedEdge }) {
 	const { source, target } = edge;
 	return (
 		<article aria-labelledby="detail-heading">
-			<h2 id="detail-heading">参照の根拠</h2>
+			<h2 id="detail-heading" class="term-title">
+				参照の根拠
+			</h2>
 			<p>
 				<TermLink node={source} />
 				{" から "}
@@ -229,18 +239,21 @@ export function DetailPanel({
 	);
 	return (
 		<>
-			<div class="panel-actions">
+			<div class="sheet-header">
 				<button
 					type="button"
-					class="narrow-only"
+					class="icon-button back narrow-only"
+					aria-label="グラフを表示"
 					onClick={() => {
 						openPanel.value = undefined;
 					}}
 				>
-					グラフを表示
+					<Icon name="arrowBack" />
 				</button>
 				<button
 					type="button"
+					class="icon-button"
+					aria-label={edge !== undefined ? "根拠を閉じる" : "選択を解除"}
 					onClick={() => {
 						if (edge !== undefined) {
 							selectedEdge.value = undefined;
@@ -250,7 +263,7 @@ export function DetailPanel({
 						openPanel.value = undefined;
 					}}
 				>
-					{edge !== undefined ? "根拠を閉じる" : "選択を解除"}
+					<Icon name="close" />
 				</button>
 			</div>
 			{edge !== undefined ? (
