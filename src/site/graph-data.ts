@@ -22,6 +22,8 @@ export interface GraphNode {
 	translation?: string;
 	/** 全体グラフでの、参照先と参照元の用語の数 */
 	degree: number;
+	/** 検索に使うキーワード。見出しと見出しの訳文を正規化してつなげたもの */
+	keywords: string;
 	/** 定義が複数ある場合に true。根拠の位置に定義の番号を添えるために使う */
 	multipleDefinitions?: true;
 }

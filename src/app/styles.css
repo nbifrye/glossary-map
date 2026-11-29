@@ -1,0 +1,213 @@
+:root {
+	color-scheme: light dark;
+	font-family: system-ui, sans-serif;
+	line-height: 1.7;
+	--header-height: 3rem;
+	--border: light-dark(#ccc, #555);
+	--muted: light-dark(#444, #c4c4c4);
+}
+
+body {
+	margin: 0;
+}
+
+.hint {
+	color: var(--muted);
+	font-size: 0.875rem;
+}
+
+h2 {
+	font-size: 1.125rem;
+}
+
+h3 {
+	font-size: 1rem;
+}
+
+h4 {
+	font-size: 0.9375rem;
+	margin-block-end: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	line-height: 1.3;
+	text-wrap: balance;
+}
+
+p,
+li,
+dd {
+	text-wrap: pretty;
+}
+
+a,
+button.link {
+	color: light-dark(#0b57d0, #8ab4f8);
+}
+
+button.link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.app {
+	display: grid;
+	grid-template-columns: 20rem minmax(0, 1fr);
+	grid-template-rows: var(--header-height) minmax(0, 1fr);
+	block-size: 100dvh;
+}
+
+.app[data-detail="open"] {
+	grid-template-columns: 20rem minmax(0, 1fr) 28rem;
+}
+
+.app-header {
+	grid-column: 1 / -1;
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	padding-inline: 1rem;
+	border-block-end: 1px solid var(--border);
+}
+
+.app-header h1 {
+	margin: 0 auto 0 0;
+	font-size: 1.25rem;
+}
+
+.sidebar,
+.detail {
+	overflow: auto;
+	padding: 0 1rem 1rem;
+	background: Canvas;
+}
+
+.sidebar {
+	border-inline-end: 1px solid var(--border);
+}
+
+.detail {
+	border-inline-start: 1px solid var(--border);
+}
+
+.main {
+	position: relative;
+	min-block-size: 0;
+}
+
+.graph {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.graph-canvas {
+	flex: 1;
+	min-block-size: 0;
+	/* ノードのラベルを読めるように、配色によらず明るい背景にする */
+	background: #fcfcfb;
+	color: #1a1a19;
+}
+
+.graph-status,
+.graph-placeholder {
+	margin: 0;
+	padding: 0.25rem 1rem;
+}
+
+.controls {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+	margin-block: 1rem;
+}
+
+.controls .hint {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
+.search input {
+	display: block;
+	inline-size: 100%;
+	box-sizing: border-box;
+}
+
+.search-results {
+	max-block-size: 16rem;
+	overflow: auto;
+}
+
+.translation {
+	color: var(--muted);
+}
+
+.note {
+	padding: 0.5rem 1rem;
+	border-inline-start: 4px solid light-dark(#888, #999);
+	background: light-dark(#f3f3f3, #222);
+}
+
+dl.fields {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.25rem 1rem;
+}
+
+dl.fields dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.swatch {
+	margin-inline-end: 0.25rem;
+}
+
+.panel-actions {
+	position: sticky;
+	inset-block-start: 0;
+	display: flex;
+	gap: 0.5rem;
+	justify-content: flex-end;
+	padding-block: 0.5rem;
+	background: Canvas;
+}
+
+.narrow-only {
+	display: none;
+}
+
+/* 狭い画面では、サイドバーと詳細パネルを全画面のパネルとして開く */
+@media (width < 48rem) {
+	.app,
+	.app[data-detail="open"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.narrow-only {
+		display: inline-block;
+	}
+
+	.sidebar,
+	.detail {
+		display: none;
+	}
+
+	.app[data-panel="sidebar"] .sidebar,
+	.app[data-panel="detail"] .detail {
+		display: block;
+		position: fixed;
+		inset: var(--header-height) 0 0;
+		z-index: 1;
+		border: 0;
+	}
+}
