@@ -204,18 +204,21 @@ test("存在しない用語を指定した場合は、読み込めなかった�
 test.describe("狭い画面", () => {
 	test.use({ viewport: { width: 375, height: 800 } });
 
-	test("用語を選ぶまではグラフを表示せず、選ぶと詳細と周辺グラフを表示する", async ({
+	test("最初から全体グラフを表示し、選んだ用語の詳細と周辺グラフを表示できる", async ({
 		page,
 	}) => {
 		await page.goto("./");
-		await expect(page.locator(".graph")).toHaveCount(0);
+		await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
 		await page.getByRole("button", { name: "検索と設定" }).click();
 		await page.getByLabel("見出しと訳文で検索").fill("approved");
 		await page.getByRole("link", { name: "approved cryptography" }).click();
 		await expect(page.locator("#detail-heading")).toBeVisible();
 		await page.getByRole("button", { name: "グラフを表示" }).click();
 		await expect(page.locator("#detail")).toBeHidden();
+		await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
+		await page.getByRole("button", { name: "検索と設定" }).click();
+		await page.getByLabel("表示", { exact: true }).selectOption("neighborhood");
+		await page.getByRole("button", { name: "グラフを表示" }).click();
 		await expectGraph(page, /4 語の用語と 3 本の線を表示しています。/);
-		await expect(page.getByLabel("表示", { exact: true })).toBeHidden();
 	});
 });
