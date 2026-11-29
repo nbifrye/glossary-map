@@ -5,7 +5,7 @@ import { computeGraph } from "../../src/site/graph.ts";
 
 const root = "tests/fixtures/glossaries";
 
-test("用語集の一覧に、原典の情報と基準と件数を含める", async () => {
+test("用語集の一覧に、原典の情報・基準・件数を含める", async () => {
 	const [summary] = glossarySummaries(await loadSite(root));
 	expect(summary).toMatchObject({
 		id: "example",
@@ -16,7 +16,7 @@ test("用語集の一覧に、原典の情報と基準と件数を含める", as
 	expect(summary?.criteria.map(({ id }) => id)).toEqual(["link", "heading"]);
 });
 
-test("用語のデータに、定義と参照先・参照元と周辺グラフを含める", async () => {
+test("用語のデータに、定義・参照先・参照元・周辺グラフを含める", async () => {
 	const [entry] = await loadSite(root);
 	if (entry === undefined) {
 		throw new Error("用語集がありません");
