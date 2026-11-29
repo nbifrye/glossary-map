@@ -38,17 +38,6 @@
 				"indentStyle": "space",
 				"indentWidth": 2
 			}
-		},
-		{
-			"includes": ["**/*.astro"],
-			"linter": {
-				"rules": {
-					"correctness": {
-						"noUnusedImports": "off",
-						"noUnusedVariables": "off"
-					}
-				}
-			}
 		}
 	]
 }

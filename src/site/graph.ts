@@ -14,6 +14,7 @@ import {
 	type GraphNode,
 	layoutKey,
 } from "./graph-data.ts";
+import { keywords } from "./search.ts";
 
 export * from "./graph-data.ts";
 
@@ -318,6 +319,7 @@ export function computeGraph(entry: SiteGlossary): GraphData {
 				? { translation }
 				: {}),
 			degree: degrees[i] ?? 0,
+			keywords: keywords(heading, translation ?? heading),
 			...((term?.definitions.length ?? 0) > 1
 				? { multipleDefinitions: true as const }
 				: {}),

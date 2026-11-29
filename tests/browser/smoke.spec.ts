@@ -8,46 +8,54 @@ test("トップページを表示できる", async ({ page }) => {
 	);
 });
 
-const pages = [
-	{ name: "トップページ", path: "./" },
-	{ name: "用語集のページ", path: "./sp800-63-4/" },
-	{ name: "用語のページ", path: "./sp800-63-4/terms/hash-function/" },
+test("Content Security Policy でインラインのスクリプトとスタイルを許可しない", async ({
+	page,
+}) => {
+	await page.goto("./");
+	const content = await page
+		.locator('meta[http-equiv="content-security-policy"]')
+		.getAttribute("content");
+	const directives = new Map(
+		(content ?? "")
+			.split(";")
+			.filter((directive) => directive.trim())
+			.map((directive): [string, string[]] => {
+				const [name = "", ...sources] = directive.trim().split(/\s+/);
+				return [name, sources];
+			}),
+	);
+	expect(directives.get("default-src")).toEqual(["'self'"]);
+	expect(directives.get("script-src")).toEqual(["'self'"]);
+	expect(directives.get("style-src")).toEqual(["'self'"]);
+	expect(directives.get("object-src")).toEqual(["'none'"]);
+	expect(directives.get("base-uri")).toEqual(["'self'"]);
+	expect(directives.get("form-action")).toEqual(["'self'"]);
+});
+
+const states = [
+	{ name: "用語を選んでいない状態", path: "./" },
+	{ name: "用語を選んだ状態", path: "./?term=hash-function" },
+	{
+		name: "用語群の一覧を開いた状態",
+		path: "./?glossary=sp800-63b-4&term=authenticator&cluster=leiden",
+	},
 ];
 
-for (const { name, path } of pages) {
-	test(`${name}に Content Security Policy が設定されている`, async ({
-		page,
-	}) => {
-		await page.goto(path);
-		const content = await page
-			.locator('meta[http-equiv="content-security-policy"]')
-			.getAttribute("content");
-		const directives = new Map(
-			(content ?? "")
-				.split(";")
-				.filter((directive) => directive.trim())
-				.map((directive): [string, string[]] => {
-					const [name = "", ...sources] = directive.trim().split(/\s+/);
-					return [name, sources];
-				}),
-		);
-		expect(directives.get("default-src")).toEqual(["'self'"]);
-		expect(directives.get("object-src")).toEqual(["'none'"]);
-		expect(directives.get("base-uri")).toEqual(["'self'"]);
-		expect(directives.get("form-action")).toEqual(["'self'"]);
-		// script-src と style-src では、自サイトとハッシュで指定したインラインのものだけを許可する
-		for (const name of ["script-src", "style-src"]) {
-			const sources = directives.get(name);
-			expect(sources).toContain("'self'");
-			for (const source of sources ?? []) {
-				expect(source).toMatch(/^'(self|sha(256|384|512)-[A-Za-z0-9+/=]+)'$/);
-			}
-		}
-	});
-
+for (const { name, path } of states) {
 	test(`${name}にアクセシビリティの違反がない`, async ({ page }) => {
 		await page.goto(path);
+		await expect(page.locator("[data-graph-status]")).not.toHaveText(
+			"グラフを読み込んでいます。",
+		);
+		if (path.includes("term=")) {
+			await expect(page.locator("#detail-heading")).toBeVisible();
+		}
+		for (const summary of await page.locator("summary").all()) {
+			await summary.click();
+		}
 		const results = await new AxeBuilder({ page })
+			// グラフの描画領域は、要件で WCAG 2.1 AA の対象外としている
+			.exclude(".graph-canvas")
 			.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
 			.analyze();
 		expect(results.violations).toEqual([]);

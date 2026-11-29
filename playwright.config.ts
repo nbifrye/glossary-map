@@ -14,7 +14,7 @@ export default defineConfig({
 		{ name: "webkit", use: { ...devices["Desktop Safari"] } },
 	],
 	webServer: {
-		command: "npm run preview -- --port 4322 --ignore-lock",
+		command: "npm run preview -- --port 4322 --strictPort",
 		url: "http://localhost:4322/glossary-map/",
 		reuseExistingServer: false,
 	},
