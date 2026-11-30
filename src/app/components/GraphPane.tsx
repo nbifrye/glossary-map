@@ -7,7 +7,12 @@ import {
 	clusterColorIndex,
 	OTHER_COLOR,
 } from "../../site/colors.ts";
-import { type GraphData, layoutKey } from "../../site/graph-data.ts";
+import {
+	type GraphData,
+	type LayoutId,
+	layoutKey,
+} from "../../site/graph-data.ts";
+import { fitHierarchy, type HierarchyLevel } from "../hierarchy.ts";
 import {
 	appState,
 	navigate,
@@ -58,6 +63,14 @@ type Status =
 	| { state: "ready"; nodes: number; edges: number }
 	| { state: "error"; message: string };
 
+/** 描画する領域の縦横比 (高さ ÷ 幅) */
+function aspectOf(element: HTMLElement | null): number {
+	if (element === null || element.clientWidth === 0) {
+		return 1;
+	}
+	return element.clientHeight / element.clientWidth;
+}
+
 /** 線の色の凡例に使う、短い線の見本 */
 function LineSwatch({ color }: { color: string }) {
 	return (
@@ -80,6 +93,10 @@ export function GraphPane({
 	term: string | undefined;
 }) {
 	const container = useRef<HTMLDivElement>(null);
+	const guides = useRef<HTMLDivElement>(null);
+	/** 階層配置で表示している層。階層配置以外では undefined */
+	const levels = useRef<HierarchyLevel[] | undefined>(undefined);
+	const shownLayout = useRef<LayoutId | undefined>(undefined);
 	const renderer = useRef<Sigma | undefined>(undefined);
 	const graph = useRef(new Graph({ type: "directed", multi: false }));
 	const current = useRef<GraphData | undefined>(undefined);
@@ -104,16 +121,114 @@ export function GraphPane({
 		[],
 	);
 
+	// 階層配置では、描画する領域の大きさが変わったら層の間隔を合わせ直す
+	useEffect(() => {
+		const element = container.current;
+		if (element === null) {
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			const data = current.current;
+			const { cluster } = appState.peek();
+			if (data === undefined || shownLayout.current !== "hierarchy") {
+				return;
+			}
+			const positions = data.layouts[layoutKey("hierarchy", cluster)];
+			if (positions === undefined) {
+				return;
+			}
+			const fitted = fitHierarchy(positions, data.edges, aspectOf(element));
+			levels.current = fitted.levels;
+			data.nodes.forEach((node, index) => {
+				if (graph.current.hasNode(node.slug)) {
+					graph.current.setNodeAttribute(
+						node.slug,
+						"y",
+						fitted.positions[index * 2 + 1] ?? 0,
+					);
+				}
+			});
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+
+	/** 階層配置の層の帯と番号を、グラフの表示位置に合わせて描く */
+	function drawGuides() {
+		const element = guides.current;
+		const shown = levels.current;
+		const sigma = renderer.current;
+		if (element === null) {
+			return;
+		}
+		if (shown === undefined || sigma === undefined) {
+			element.replaceChildren();
+			return;
+		}
+		const key = shown.map(({ label }) => label).join("\n");
+		if (element.dataset.levels !== key) {
+			element.replaceChildren(
+				...shown.flatMap(({ label }, index) => {
+					const band = document.createElement("div");
+					band.className = index % 2 === 0 ? "guide-band" : "guide-band alt";
+					const text = document.createElement("span");
+					text.className = "guide-label";
+					text.textContent = label;
+					return [band, text];
+				}),
+			);
+			element.dataset.levels = key;
+		}
+		const ys = shown.map(({ y }) => sigma.graphToViewport({ x: 0, y }).y);
+		const half = (index: number) => {
+			const next = ys[index + 1];
+			const previous = ys[index - 1];
+			const y = ys[index] ?? 0;
+			return next !== undefined
+				? (next - y) / 2
+				: previous !== undefined
+					? (y - previous) / 2
+					: 24;
+		};
+		ys.forEach((y, index) => {
+			const band = element.children[index * 2] as HTMLElement | undefined;
+			const text = element.children[index * 2 + 1] as HTMLElement | undefined;
+			const top =
+				index === 0 ? y - half(index) : (y + (ys[index - 1] ?? y)) / 2;
+			const bottom = y + half(index);
+			if (band !== undefined) {
+				band.style.top = `${top}px`;
+				band.style.height = `${Math.max(bottom - top, 0)}px`;
+			}
+			if (text !== undefined) {
+				text.style.top = `${y}px`;
+			}
+		});
+	}
+
 	// 表示するデータ・用語群・配置が変わったら、ノードと線を入れ替える
 	useEffect(() => {
 		if (data === undefined || container.current === null) {
 			return;
 		}
 		try {
-			const positions = data.layouts[layoutKey(layout, cluster)];
+			let positions = data.layouts[layoutKey(layout, cluster)];
 			if (positions === undefined) {
 				throw new Error("配置の結果がありません");
 			}
+			if (layout === "hierarchy") {
+				// 縦長の画面でも層を見分けられるように、描画する領域の縦横比に合わせて層の間隔を広げる
+				const fitted = fitHierarchy(
+					positions,
+					data.edges,
+					aspectOf(container.current),
+				);
+				positions = fitted.positions;
+				levels.current = fitted.levels;
+			} else {
+				levels.current = undefined;
+			}
+			shownLayout.current = layout;
 			const clustering = data.clusterings[cluster];
 			const target = graph.current;
 			target.clear();
@@ -136,6 +251,7 @@ export function GraphPane({
 				}
 			});
 			current.current = data;
+			drawGuides();
 			if (renderer.current === undefined) {
 				renderer.current = createRenderer(container.current, target);
 			} else {
@@ -270,6 +386,7 @@ export function GraphPane({
 				return { ...display, color: theme.edge };
 			},
 		});
+		created.on("afterRender", drawGuides);
 		created.on("enterNode", ({ node }) => {
 			state.hovered = node;
 			created.refresh({ skipIndexation: true });
@@ -307,7 +424,10 @@ export function GraphPane({
 			class="graph"
 			data-graph-state={status.state === "loading" ? undefined : status.state}
 		>
-			<div class="graph-canvas" ref={container} />
+			<div class="graph-stage">
+				<div class="graph-guides" ref={guides} aria-hidden="true" />
+				<div class="graph-canvas" ref={container} />
+			</div>
 			<div class="graph-status">
 				<p data-graph-status aria-live="polite">
 					{status.state === "loading"
@@ -316,6 +436,12 @@ export function GraphPane({
 							? `${status.nodes} 語の用語と ${status.edges} 本の線を表示しています。`
 							: `グラフを表示できませんでした: ${status.message}`}
 				</p>
+				{status.state === "ready" && layout === "hierarchy" && (
+					<p>
+						階層配置:
+						多くの線は、上の層の用語から下の層の用語への参照です。下から上への線は、循環する参照の一部です。帯の番号は層を表します。
+					</p>
+				)}
 				{status.state === "ready" && term !== undefined && (
 					<p class="graph-legend">
 						<span>
