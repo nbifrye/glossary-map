@@ -264,19 +264,36 @@ details > summary {
 .graph-canvas {
 	flex: 1;
 	min-block-size: 0;
-	/* ノードのラベルを読めるように、配色によらず明るい背景にする */
-	background: #ffffff;
-	color: #1d1b20;
+	background: var(--md-sys-color-surface-container-lowest);
 }
 
 .graph-status {
-	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 24px;
+	align-items: center;
 	padding: 8px 16px;
 	font-size: 12px;
 	line-height: 16px;
 	letter-spacing: 0.4px;
 	color: var(--md-sys-color-on-surface-variant);
 	background: var(--md-sys-color-surface-container);
+}
+
+.graph-status p {
+	margin: 0;
+}
+
+.graph-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+}
+
+.graph-legend span {
+	display: inline-flex;
+	gap: 8px;
+	align-items: center;
 }
 
 /* サイドバーと詳細パネルの節 */

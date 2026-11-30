@@ -119,6 +119,21 @@ test("用語の選択を解除すると、詳細パネルを閉じる", async ({
 	await expect(page.locator("#detail")).toHaveCount(0);
 });
 
+test("用語を選ぶと、線の色の凡例を表示する", async ({ page }) => {
+	await page.goto("./");
+	if (
+		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
+	) {
+		return;
+	}
+	await expect(page.locator(".graph-legend")).toHaveCount(0);
+	await page.goto("./?term=hash-function");
+	await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
+	await expect(page.locator(".graph-legend")).toHaveText(
+		/選んだ用語の参照先への線.*参照元からの線/,
+	);
+});
+
 test("用語を選んでいるときは周辺グラフに切り替えられる", async ({ page }) => {
 	await page.goto("./");
 	await expect(page.getByLabel("表示", { exact: true })).toBeDisabled();
