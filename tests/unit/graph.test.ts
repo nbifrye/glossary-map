@@ -131,7 +131,7 @@ describe("computeGraph", () => {
 	});
 
 	test("階層配置では、循環を取り除くために逆向きにする線をできるだけ少なくする", () => {
-		// a・b・c の循環と、b と c の相互の参照がある。b から c への線を逆向きにすれば、1 本で循環をなくせる
+		// a・b・c の循環と、b と c の相互参照がある。b から c への線を逆向きにすれば、1 本で循環をなくせる
 		const data = computeGraph(glossary({ a: ["b"], b: ["c"], c: ["a", "b"] }));
 		const y = (node: number) => data.layouts.hierarchy?.[node * 2 + 1] ?? 0;
 		const upward = data.edges.filter(
