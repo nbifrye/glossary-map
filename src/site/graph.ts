@@ -248,7 +248,7 @@ function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
 			return [node, { x, y }];
 		}),
 	);
-	// 層の番号を、上から 0 として振る。y 座標は層の番号だけから決め、層の間隔は描画するときに画面に合わせて決める
+	// 層の番号を、一番上の層を 0 として振る。y 座標は層の番号だけから決め、層の間隔は描画するときに画面に合わせて決める
 	const levels = [...new Set([...points.values()].map(({ y }) => y))].toSorted(
 		(a, b) => a - b,
 	);

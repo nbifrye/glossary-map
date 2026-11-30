@@ -18,7 +18,7 @@ test("層の順序と横の位置を保ち、縦横比に合わせて層の間�
 	expect(fitted).toEqual([0, 0, 200, 0, 100, -120, 100, -240, 50, -360]);
 });
 
-test("層の名前は上から番号を振り、参照し合わない用語の行は「参照なし」とする", () => {
+test("層の名前は上から順に番号とし、参照し合わない用語の行は「参照なし」とする", () => {
 	const { levels } = fitHierarchy(positions, edges, 1);
 	expect(levels.map(({ label }) => label)).toEqual(["1", "2", "3", "参照なし"]);
 	expect(levels.map(({ y }) => y)).toEqual([0, -60, -120, -180]);
