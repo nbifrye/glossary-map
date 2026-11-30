@@ -218,7 +218,14 @@ function clusterLayout(
  */
 function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
 	const graph = new graphlib.Graph();
-	graph.setGraph({ rankdir: "TB", nodesep: 20, ranksep: 80 });
+	// 循環を取り除くときは、向きを逆にする線ができるだけ少なくなるように、貪欲法 (Eades らの方法) を使う。
+	// 既定の深さ優先探索による方法では、必要以上に多くの線が逆向きになる
+	graph.setGraph({
+		rankdir: "TB",
+		nodesep: 20,
+		ranksep: 80,
+		acyclicer: "greedy",
+	});
 	graph.setDefaultEdgeLabel(() => ({}));
 	for (let node = 0; node < count; node++) {
 		graph.setNode(String(node), { width: 20, height: 20 });
