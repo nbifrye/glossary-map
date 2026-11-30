@@ -70,7 +70,7 @@ function LineSwatch({ color }: { color: string }) {
 /**
  * グラフを描画する。sigma.js の描画器は 1 つだけ作って使い続け、
  * 表示するデータや配置が変わったときだけノードと線を入れ替える。
- * 用語の選択・マウスを重ねた用語・検索の一致が変わった場合は、表示の強調だけを変えて拡大率と表示位置を保つ
+ * 選んだ用語・マウスを重ねた用語・検索に一致した用語が変わった場合は、表示の強調だけを変えて拡大率と表示位置を保つ
  */
 export function GraphPane({
 	data,
@@ -320,11 +320,11 @@ export function GraphPane({
 					<p class="graph-legend">
 						<span>
 							<LineSwatch color={theme.outgoing} />
-							選んだ用語の参照先への線
+							選んだ用語から参照先への線
 						</span>
 						<span>
 							<LineSwatch color={theme.incoming} />
-							参照元からの線
+							参照元から選んだ用語への線
 						</span>
 					</p>
 				)}

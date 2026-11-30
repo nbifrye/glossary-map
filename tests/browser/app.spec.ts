@@ -130,7 +130,7 @@ test("用語を選ぶと、線の色の凡例を表示する", async ({ page }) 
 	await page.goto("./?term=hash-function");
 	await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
 	await expect(page.locator(".graph-legend")).toHaveText(
-		/選んだ用語の参照先への線.*参照元からの線/,
+		/選んだ用語から参照先への線.*参照元から選んだ用語への線/,
 	);
 });
 
