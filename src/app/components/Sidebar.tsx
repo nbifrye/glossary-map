@@ -10,7 +10,13 @@ import type { GraphData, GraphNode } from "../../site/graph-data.ts";
 import { normalize } from "../../site/search.ts";
 import { Icon } from "../icons.tsx";
 import { ClusterNote, ReferenceNote } from "../notes.tsx";
-import { appState, focusedCluster, navigate, stateHref } from "../store.ts";
+import {
+	appState,
+	focusedCluster,
+	navigate,
+	searchMatches,
+	stateHref,
+} from "../store.ts";
 import type { AsyncState } from "../use-async.ts";
 
 /** 用語へのリンク。見出しと異なる場合は訳文を添える */
@@ -123,6 +129,16 @@ function Search({ graph }: { graph: GraphData }) {
 		normalized === ""
 			? []
 			: graph.nodes.filter((node) => node.keywords.includes(normalized));
+	// 検索に一致した用語を、グラフでも強調する
+	useEffect(() => {
+		searchMatches.value = new Set(results.map((node) => node.slug));
+	}, [normalized, graph]);
+	useEffect(
+		() => () => {
+			searchMatches.value = new Set();
+		},
+		[],
+	);
 	return (
 		<search class="section">
 			<h2 class="visually-hidden">検索</h2>

@@ -34,6 +34,17 @@ wideQuery.addEventListener("change", () => {
 	isWide.value = wideQuery.matches;
 });
 
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+
+/** ダークモードかどうか。グラフの配色を切り替えるために使う */
+export const prefersDark = signal(darkQuery.matches);
+darkQuery.addEventListener("change", () => {
+	prefersDark.value = darkQuery.matches;
+});
+
+/** 検索に一致した用語のスラッグ。グラフで強調して表示する */
+export const searchMatches = signal<ReadonlySet<string>>(new Set());
+
 /** 用語群の一覧で、開いて表示する用語群 */
 export const focusedCluster = signal<{ cluster: number } | undefined>(
 	undefined,
