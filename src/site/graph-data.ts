@@ -54,3 +54,11 @@ export interface GraphData {
 export function layoutKey(layout: LayoutId, clustering: ClusteringId): string {
 	return layout === "clusters" ? `clusters-${clustering}` : layout;
 }
+
+/**
+ * ノードを描画するときの半径 (ピクセル)。参照先と参照元の用語の数が多いほど大きくする。
+ * 階層配置の計算でも同じ大きさを使い、描画するノードの大きさと配置の計算で想定する大きさをそろえる
+ */
+export function nodeRadius(degree: number, selected = false): number {
+	return (selected ? 6 : 3) + Math.sqrt(degree) * 1.5;
+}

@@ -8,6 +8,7 @@ import {
 	computeNeighborhood,
 	LAYOUTS,
 	layoutKey,
+	nodeRadius,
 	seededRandom,
 } from "../../src/site/graph.ts";
 
@@ -138,6 +139,31 @@ describe("computeGraph", () => {
 			({ source, target }) => y(source) < y(target),
 		);
 		expect(upward).toHaveLength(1);
+	});
+
+	test("階層配置では、描画するノードの大きさに合わせて、同じ層のノードの間を空ける", () => {
+		// 60 語がそれぞれ hub と other の両方を参照するので、hub と other は同じ層に並び、どちらも大きく描かれる
+		const terms: Record<string, string[]> = { hub: [], other: [] };
+		for (let index = 0; index < 60; index++) {
+			terms[`t${String(index).padStart(2, "0")}`] = ["hub", "other"];
+		}
+		const data = computeGraph(glossary(terms));
+		const positions = data.layouts.hierarchy ?? [];
+		const point = (slug: string) => {
+			const index = data.nodes.findIndex((node) => node.slug === slug);
+			const node = data.nodes[index];
+			return {
+				x: positions[index * 2] ?? 0,
+				y: positions[index * 2 + 1] ?? 0,
+				radius: nodeRadius(node?.degree ?? 0),
+			};
+		};
+		const hub = point("hub");
+		const other = point("other");
+		expect(hub.y).toBe(other.y);
+		expect(Math.abs(hub.x - other.x)).toBeGreaterThanOrEqual(
+			hub.radius + other.radius,
+		);
 	});
 
 	test("周辺グラフは、選択した用語と参照先・参照元の用語と、それらの間の線から成る", () => {
