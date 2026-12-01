@@ -13,6 +13,7 @@ import {
 	type GraphEdge,
 	type GraphNode,
 	layoutKey,
+	nodeRadius,
 } from "./graph-data.ts";
 import { keywords } from "./search.ts";
 
@@ -219,7 +220,11 @@ function clusterLayout(
  * 階層配置 (Sugiyama 法)。参照元を上、参照先を下に置く。
  * 循環を取り除くために向きを逆にした線も、描画では本来の向きで示す
  */
-function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
+function hierarchyLayout(
+	count: number,
+	edges: GraphEdge[],
+	radii: readonly number[],
+): number[] {
 	// どの用語とも参照し合わない用語は、dagre に渡すと一番上の層に置かれ、ほかの用語を参照する側の用語と見分けられない。
 	// そのため、層には含めず、一番下の層のさらに下の行にまとめる
 	const connected = new Set(
@@ -228,15 +233,21 @@ function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
 	const graph = new graphlib.Graph();
 	// 循環を取り除くときは、向きを逆にする線ができるだけ少なくなるように、貪欲法 (Eades らの方法) を使う。
 	// 既定の深さ優先探索による方法では、必要以上に多くの線が逆向きになる
+	// 層をまたぐ線は、dagre が通過する層ごとに仮の点を置き、点どうしの間隔 (edgesep) も空ける。
+	// 既定の間隔では、仮の点のために横幅が 1 層の用語の数に比べて大きく広がり、画面に合わせて縮小するとノードが重なる。
+	// そのため、仮の点どうしの間隔はなくし、ノードどうしの間隔も狭くして、横幅を抑える
 	graph.setGraph({
 		rankdir: "TB",
-		nodesep: 20,
+		nodesep: 8,
+		edgesep: 0,
 		ranksep: 80,
 		acyclicer: "greedy",
 	});
 	graph.setDefaultEdgeLabel(() => ({}));
 	for (const node of connected) {
-		graph.setNode(String(node), { width: 20, height: 20 });
+		// 描画するときの円の大きさ (直径) を渡し、大きなノードの周りにも同じだけの間隔を空ける
+		const diameter = (radii[node] ?? 0) * 2;
+		graph.setNode(String(node), { width: diameter, height: diameter });
 	}
 	for (const edge of edges) {
 		graph.setEdge(String(edge.source), String(edge.target));
@@ -279,13 +290,21 @@ function round(values: number[]): number[] {
 }
 
 function computeLayouts(
-	count: number,
+	nodes: readonly GraphNode[],
 	edges: GraphEdge[],
 	clusterings: Record<ClusteringId, ClusteringResult>,
 ): Record<string, number[]> {
+	const count = nodes.length;
 	const layouts: Record<string, number[]> = {
 		forceatlas2: round(forceAtlas2Layout(count, edges)),
-		hierarchy: round(hierarchyLayout(count, edges)),
+		// 周辺グラフでも、描画と同じく全体グラフでの参照先と参照元の数から大きさを決める
+		hierarchy: round(
+			hierarchyLayout(
+				count,
+				edges,
+				nodes.map(({ degree }) => nodeRadius(degree)),
+			),
+		),
 	};
 	for (const clustering of CLUSTERINGS) {
 		layouts[layoutKey("clusters", clustering)] = round(
@@ -364,7 +383,7 @@ export function computeGraph(entry: SiteGlossary): GraphData {
 		nodes,
 		edges,
 		clusterings,
-		layouts: computeLayouts(slugs.length, edges, clusterings),
+		layouts: computeLayouts(nodes, edges, clusterings),
 	};
 }
 
@@ -411,7 +430,11 @@ export function computeNeighborhood(full: GraphData, slug: string): GraphData {
 		nodes: members.map((node) => full.nodes[node] as GraphNode),
 		edges,
 		clusterings,
-		layouts: computeLayouts(members.length, edges, clusterings),
+		layouts: computeLayouts(
+			members.map((node) => full.nodes[node] as GraphNode),
+			edges,
+			clusterings,
+		),
 	};
 }
 

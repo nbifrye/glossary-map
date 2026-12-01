@@ -11,6 +11,7 @@ import {
 	type GraphData,
 	type LayoutId,
 	layoutKey,
+	nodeRadius,
 } from "../../site/graph-data.ts";
 import { fitHierarchy, type HierarchyLevel } from "../hierarchy.ts";
 import { type LabelCandidate, placeLabels } from "../labels.ts";
@@ -53,10 +54,6 @@ function nodeColor(cluster: number, sizes: readonly number[]): string {
 	return index === undefined
 		? OTHER_COLOR
 		: (CLUSTER_COLORS[index] ?? OTHER_COLOR);
-}
-
-function nodeSize(degree: number, selected: boolean): number {
-	return (selected ? 6 : 3) + Math.sqrt(degree) * 1.5;
 }
 
 type Status =
@@ -243,7 +240,7 @@ export function GraphPane({
 					label: node.heading,
 					x: positions[index * 2] ?? 0,
 					y: positions[index * 2 + 1] ?? 0,
-					size: nodeSize(node.degree, node.slug === term),
+					size: nodeRadius(node.degree, node.slug === term),
 					color: nodeColor(clustering.assignment[index] ?? 0, clustering.sizes),
 				});
 			});
@@ -287,7 +284,7 @@ export function GraphPane({
 			current.current?.nodes.map((node) => [node.slug, node.degree]),
 		);
 		target.forEachNode((slug, attributes) => {
-			const size = nodeSize(degrees.get(slug) ?? 0, slug === term);
+			const size = nodeRadius(degrees.get(slug) ?? 0, slug === term);
 			if (attributes.size !== size) {
 				target.setNodeAttribute(slug, "size", size);
 			}
