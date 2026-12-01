@@ -18,6 +18,9 @@ import { keywords } from "./search.ts";
 
 export * from "./graph-data.ts";
 
+/** 階層配置の層の間隔。描画するときに画面の縦横比に合わせて伸ばすため、値そのものに意味はない */
+export const HIERARCHY_LEVEL_GAP = 100;
+
 /** ForceAtlas2 の反復回数。時間ではなく回数で打ち切り、同じデータから同じ配置を得る */
 const LAYOUT_ITERATIONS = 500;
 
@@ -217,6 +220,11 @@ function clusterLayout(
  * 循環を取り除くために向きを逆にした線も、描画では本来の向きで示す
  */
 function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
+	// どの用語とも参照し合わない用語は、dagre に渡すと一番上の層に置かれ、ほかの用語を参照する側の用語と見分けられない。
+	// そのため、層には含めず、一番下の層のさらに下の行にまとめる
+	const connected = new Set(
+		edges.flatMap(({ source, target }) => [source, target]),
+	);
 	const graph = new graphlib.Graph();
 	// 循環を取り除くときは、向きを逆にする線ができるだけ少なくなるように、貪欲法 (Eades らの方法) を使う。
 	// 既定の深さ優先探索による方法では、必要以上に多くの線が逆向きになる
@@ -227,28 +235,44 @@ function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
 		acyclicer: "greedy",
 	});
 	graph.setDefaultEdgeLabel(() => ({}));
-	for (let node = 0; node < count; node++) {
+	for (const node of connected) {
 		graph.setNode(String(node), { width: 20, height: 20 });
 	}
 	for (const edge of edges) {
 		graph.setEdge(String(edge.source), String(edge.target));
 	}
 	dagreLayout(graph);
-	const points = Array.from({ length: count }, (_, node) => {
-		const { x = 0, y = 0 } = graph.node(String(node)) ?? {};
-		return { x, y };
+	const points = new Map(
+		[...connected].map((node) => {
+			const { x = 0, y = 0 } = graph.node(String(node)) ?? {};
+			return [node, { x, y }];
+		}),
+	);
+	// 層の番号を、一番上の層を 0 として振る。y 座標は層の番号だけから決め、層の間隔は描画するときに画面に合わせて決める
+	const levels = [...new Set([...points.values()].map(({ y }) => y))].toSorted(
+		(a, b) => a - b,
+	);
+	const levelOf = new Map(levels.map((y, level) => [y, level]));
+	const xs = [...points.values()].map(({ x }) => x);
+	const left = xs.length > 0 ? Math.min(...xs) : 0;
+	const width = xs.length > 0 ? Math.max(...xs) - left : 0;
+	const isolated = Array.from({ length: count }, (_, node) => node).filter(
+		(node) => !connected.has(node),
+	);
+	const result = new Array<number>(count * 2).fill(0);
+	for (const [node, { x, y }] of points) {
+		result[node * 2] = x;
+		// sigma では y が大きいほど上に描くため、上の層ほど大きな値にする
+		result[node * 2 + 1] = -(levelOf.get(y) ?? 0) * HIERARCHY_LEVEL_GAP;
+	}
+	isolated.forEach((node, index) => {
+		result[node * 2] =
+			isolated.length === 1
+				? left + width / 2
+				: left + (width * index) / (isolated.length - 1);
+		result[node * 2 + 1] = -levels.length * HIERARCHY_LEVEL_GAP;
 	});
-	// 1 つの層に多くの用語が並ぶと横に長くなりすぎるため、幅が高さの 1.5 倍を超える場合は縦に引き伸ばす
-	const width =
-		Math.max(...points.map(({ x }) => x)) -
-		Math.min(...points.map(({ x }) => x));
-	const height =
-		Math.max(...points.map(({ y }) => y)) -
-		Math.min(...points.map(({ y }) => y));
-	const stretch =
-		height > 0 && width > height * 1.5 ? width / (height * 1.5) : 1;
-	// sigma では y が大きいほど上に描くため、上下を反転する
-	return points.flatMap(({ x, y }) => [x, -y * stretch]);
+	return result;
 }
 
 /** データ量を抑えるため、座標を小数点以下 2 桁に丸める */

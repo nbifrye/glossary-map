@@ -134,6 +134,21 @@ test("用語を選ぶと、線の色の凡例を表示する", async ({ page }) 
 	);
 });
 
+test("階層配置では、層ごとに帯と番号を表示する", async ({ page }) => {
+	await page.goto("./?layout=hierarchy");
+	if (
+		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
+	) {
+		return;
+	}
+	const labels = page.locator(".guide-label");
+	await expect(labels.first()).toHaveText("1");
+	await expect(labels.last()).toHaveText("参照なし");
+	// ほかの配置に切り替えると、帯を消す
+	await page.getByLabel("配置", { exact: true }).selectOption("forceatlas2");
+	await expect(labels).toHaveCount(0);
+});
+
 test("用語を選んでいるときは周辺グラフに切り替えられる", async ({ page }) => {
 	await page.goto("./");
 	await expect(page.getByLabel("表示", { exact: true })).toBeDisabled();

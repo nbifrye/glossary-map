@@ -261,10 +261,45 @@ details > summary {
 	background: var(--md-sys-color-surface-container-lowest);
 }
 
-.graph-canvas {
+.graph-stage {
+	position: relative;
 	flex: 1;
 	min-block-size: 0;
 	background: var(--md-sys-color-surface-container-lowest);
+}
+
+.graph-guides,
+.graph-canvas {
+	position: absolute;
+	inset: 0;
+}
+
+.graph-guides {
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* 階層配置の層の帯。1 つおきに色を付け、層の境目に線を引く */
+.guide-band {
+	position: absolute;
+	inset-inline: 0;
+	border-block-start: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.guide-band.alt {
+	background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+.guide-label {
+	position: absolute;
+	inset-inline-start: 8px;
+	translate: 0 -50%;
+	padding: 0 6px;
+	border-radius: var(--md-sys-shape-corner-small);
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--md-sys-color-on-surface-variant);
+	background: var(--md-sys-color-surface-container-high);
 }
 
 .graph-status {
