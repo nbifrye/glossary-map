@@ -293,15 +293,6 @@ details > summary {
 	);
 }
 
-.guide-label {
-	position: absolute;
-	inset-inline-start: 6px;
-	translate: 0 -50%;
-	font-size: 10px;
-	line-height: 12px;
-	color: var(--md-sys-color-outline);
-}
-
 .graph-status {
 	display: flex;
 	flex-wrap: wrap;

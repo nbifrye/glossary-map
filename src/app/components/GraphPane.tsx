@@ -13,8 +13,16 @@ import {
 	layoutKey,
 	nodeRadius,
 } from "../../site/graph-data.ts";
-import { fitHierarchy, type HierarchyLevel } from "../hierarchy.ts";
-import { type LabelCandidate, placeLabels } from "../labels.ts";
+import {
+	fitHierarchy,
+	type HierarchyLevel,
+	type Viewport,
+} from "../hierarchy.ts";
+import {
+	type LabelCandidate,
+	type PlacedLabels,
+	placeLabels,
+} from "../labels.ts";
 import {
 	appState,
 	navigate,
@@ -30,6 +38,7 @@ const THEMES = {
 		label: "#1d1b20",
 		labelBackdrop: "#ffffff",
 		edge: "rgba(121, 116, 126, 0.22)",
+		quietEdge: "rgba(121, 116, 126, 0.16)",
 		dimmedEdge: "rgba(121, 116, 126, 0.06)",
 		dimmedNode: "#e6e0e9",
 		outgoing: "#6750a4",
@@ -39,6 +48,7 @@ const THEMES = {
 		label: "#e6e0e9",
 		labelBackdrop: "#2b2930",
 		edge: "rgba(147, 143, 153, 0.25)",
+		quietEdge: "rgba(147, 143, 153, 0.18)",
 		dimmedEdge: "rgba(147, 143, 153, 0.08)",
 		dimmedNode: "#36343b",
 		outgoing: "#d0bcff",
@@ -61,12 +71,14 @@ type Status =
 	| { state: "ready"; nodes: number; edges: number }
 	| { state: "error"; message: string };
 
-/** 描画する領域の縦横比 (高さ ÷ 幅) */
-function aspectOf(element: HTMLElement | null): number {
-	if (element === null || element.clientWidth === 0) {
-		return 1;
-	}
-	return element.clientHeight / element.clientWidth;
+/** 描画する領域の大きさ */
+function viewportOf(element: HTMLElement): Viewport {
+	return { width: element.clientWidth, height: element.clientHeight };
+}
+
+/** 各ノードを描く半径。選んだ用語は大きく描くが、配置の調整ではほかの用語と同じに扱う */
+function radiiOf(data: GraphData): number[] {
+	return data.nodes.map((node) => nodeRadius(node.degree));
 }
 
 /** 線の色の凡例に使う、短い線の見本 */
@@ -104,8 +116,8 @@ export function GraphPane({
 		hovered: undefined as string | undefined,
 		matches: new Set<string>() as ReadonlySet<string>,
 		dark: false,
-		/** ラベルを表示するノードと、ラベルを左側に表示するノード */
-		labels: { visible: new Set<string>(), left: new Set<string>() },
+		/** ラベルを表示するノードと、ラベルを右側以外に表示するノードの位置 */
+		labels: { visible: new Set<string>(), sides: new Map() } as PlacedLabels,
 		/** 表示するラベルの選び直しを、次の描画の前に予約する */
 		scheduleLabels: () => {},
 	});
@@ -139,15 +151,19 @@ export function GraphPane({
 			if (positions === undefined) {
 				return;
 			}
-			const fitted = fitHierarchy(positions, data.edges, aspectOf(element));
+			const fitted = fitHierarchy(
+				positions,
+				data.edges,
+				radiiOf(data),
+				viewportOf(element),
+			);
 			levels.current = fitted.levels;
 			data.nodes.forEach((node, index) => {
 				if (graph.current.hasNode(node.slug)) {
-					graph.current.setNodeAttribute(
-						node.slug,
-						"y",
-						fitted.positions[index * 2 + 1] ?? 0,
-					);
+					graph.current.mergeNodeAttributes(node.slug, {
+						x: fitted.positions[index * 2] ?? 0,
+						y: fitted.positions[index * 2 + 1] ?? 0,
+					});
 				}
 			});
 			highlight.current.scheduleLabels();
@@ -156,7 +172,10 @@ export function GraphPane({
 		return () => observer.disconnect();
 	}, []);
 
-	/** 階層配置の層の帯と番号を、グラフの表示位置に合わせて描く */
+	/**
+	 * 階層配置の層の帯を、グラフの表示位置に合わせて描く。
+	 * 帯は横向きのため、グラフを回転できないようにしている
+	 */
 	function drawGuides() {
 		const element = guides.current;
 		const shown = levels.current;
@@ -168,19 +187,14 @@ export function GraphPane({
 			element.replaceChildren();
 			return;
 		}
-		const key = shown.map(({ label }) => label).join("\n");
-		if (element.dataset.levels !== key) {
+		if (element.children.length !== shown.length) {
 			element.replaceChildren(
-				...shown.flatMap(({ label }, index) => {
+				...shown.map((_, index) => {
 					const band = document.createElement("div");
 					band.className = index % 2 === 0 ? "guide-band" : "guide-band alt";
-					const text = document.createElement("span");
-					text.className = "guide-label";
-					text.textContent = label;
-					return [band, text];
+					return band;
 				}),
 			);
-			element.dataset.levels = key;
 		}
 		const ys = shown.map(({ y }) => sigma.graphToViewport({ x: 0, y }).y);
 		const half = (index: number) => {
@@ -194,17 +208,13 @@ export function GraphPane({
 					: 24;
 		};
 		ys.forEach((y, index) => {
-			const band = element.children[index * 2] as HTMLElement | undefined;
-			const text = element.children[index * 2 + 1] as HTMLElement | undefined;
+			const band = element.children[index] as HTMLElement | undefined;
 			const top =
 				index === 0 ? y - half(index) : (y + (ys[index - 1] ?? y)) / 2;
 			const bottom = y + half(index);
 			if (band !== undefined) {
 				band.style.top = `${top}px`;
 				band.style.height = `${Math.max(bottom - top, 0)}px`;
-			}
-			if (text !== undefined) {
-				text.style.top = `${y}px`;
 			}
 		});
 	}
@@ -220,11 +230,12 @@ export function GraphPane({
 				throw new Error("配置の結果がありません");
 			}
 			if (layout === "hierarchy") {
-				// 縦長の画面でも層を見分けられるように、描画する領域の縦横比に合わせて層の間隔を広げる
+				// 描画する領域の大きさに合わせて、層の間隔と層の中のノードの並びを調整する
 				const fitted = fitHierarchy(
 					positions,
 					data.edges,
-					aspectOf(container.current),
+					radiiOf(data),
+					viewportOf(container.current),
 				);
 				positions = fitted.positions;
 				levels.current = fitted.levels;
@@ -307,11 +318,16 @@ export function GraphPane({
 		const colors = () => (state.dark ? THEMES.dark : THEMES.light);
 		const created = new Sigma(target, element, {
 			primitives: {
-				edges: { extremities: [extremityArrow()], defaultHead: "arrow" },
+				edges: { extremities: [extremityArrow()], defaultHead: "none" },
 			},
 			settings: {
 				enableEdgeEvents: true,
-				enableNodeDrag: true,
+				// グラフは拡大・縮小だけできるようにする。タッチ操作で意図せず視点や配置が変わらないように、
+				// 平行移動・回転・ノードの移動はできないようにする
+				enableNodeDrag: false,
+				enableCameraPanning: false,
+				enableCameraRotation: false,
+				enableCameraMouseRotation: false,
 				// 配置ごとに座標の尺度が違っても同じ大きさで描くように、ノードの大きさを画面のピクセルで指定する
 				itemSizesReference: "screen",
 			},
@@ -325,9 +341,7 @@ export function GraphPane({
 					labelVisibility: state.labels.visible.has(key)
 						? ("visible" as const)
 						: ("hidden" as const),
-					...(state.labels.left.has(key)
-						? { labelPosition: "left" as const }
-						: {}),
+					labelPosition: state.labels.sides.get(key) ?? ("right" as const),
 				};
 				const dimmed = { ...shown, color: theme.dimmedNode, zIndex: 0 };
 				const center = focus();
@@ -349,31 +363,30 @@ export function GraphPane({
 				const center = focus();
 				const source = target.source(key);
 				const targetNode = target.target(key);
+				// 階層配置では、線の向きがおおむね上から下と配置から分かるため、
+				// 線が混み合って見えないように、強調する線にだけ矢印を描き、ほかの線を薄くする
+				const quiet = shownLayout.current === "hierarchy";
+				const plain = quiet
+					? { ...display, color: theme.quietEdge }
+					: { ...display, color: theme.edge, head: "arrow" };
 				if (center !== undefined && target.hasNode(center)) {
-					if (source === center) {
+					if (source === center || targetNode === center) {
 						return {
 							...display,
-							color: theme.outgoing,
+							color: source === center ? theme.outgoing : theme.incoming,
 							size: display.size + 1,
+							head: "arrow",
 							zIndex: 1,
 						};
 					}
-					if (targetNode === center) {
-						return {
-							...display,
-							color: theme.incoming,
-							size: display.size + 1,
-							zIndex: 1,
-						};
-					}
-					return { ...display, color: theme.dimmedEdge, zIndex: 0 };
+					return { ...plain, color: theme.dimmedEdge, zIndex: 0 };
 				}
 				if (state.matches.size > 0) {
 					return state.matches.has(source) && state.matches.has(targetNode)
-						? { ...display, color: theme.edge }
-						: { ...display, color: theme.dimmedEdge };
+						? { ...display, color: theme.edge, head: "arrow" }
+						: { ...plain, color: theme.dimmedEdge };
 				}
-				return { ...display, color: theme.edge };
+				return plain;
 			},
 		});
 		/** ラベルの幅を測るための canvas。sigma の既定のラベルの書体 (14px sans-serif) で測る */
@@ -505,6 +518,8 @@ export function GraphPane({
 				{status.state === "ready" && layout === "hierarchy" && (
 					<p>
 						階層配置: 線はおおむね、上の層の用語から下の層の用語への参照です。
+						{data?.nodes.some((node) => node.degree === 0) &&
+							"いちばん下の行は、どの用語とも参照し合わない用語です。"}
 					</p>
 				)}
 				{status.state === "ready" && term !== undefined && (

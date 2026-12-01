@@ -134,19 +134,22 @@ test("用語を選ぶと、線の色の凡例を表示する", async ({ page }) 
 	);
 });
 
-test("階層配置では、層ごとに帯と番号を表示する", async ({ page }) => {
+test("階層配置では、層ごとに帯を表示する", async ({ page }) => {
 	await page.goto("./?layout=hierarchy");
 	if (
 		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
 	) {
 		return;
 	}
-	const labels = page.locator(".guide-label");
-	await expect(labels.first()).toHaveText("1");
-	await expect(labels.last()).toHaveText("参照なし");
+	// 参照し合わない用語の行を含めて 16 行
+	const bands = page.locator(".guide-band");
+	await expect(bands).toHaveCount(16);
+	await expect(page.locator(".graph-status")).toContainText(
+		"いちばん下の行は、どの用語とも参照し合わない用語です。",
+	);
 	// ほかの配置に切り替えると、帯を消す
 	await page.getByLabel("配置", { exact: true }).selectOption("forceatlas2");
-	await expect(labels).toHaveCount(0);
+	await expect(bands).toHaveCount(0);
 });
 
 test("用語を選んでいるときは周辺グラフに切り替えられる", async ({ page }) => {

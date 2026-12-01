@@ -11,12 +11,18 @@ export interface LabelCandidate {
 	forced: boolean;
 }
 
+/** ノードに対してラベルを置く位置 */
+export type LabelSide = "right" | "left" | "above" | "below";
+
 export interface PlacedLabels {
 	/** ラベルを表示するノード */
 	visible: Set<string>;
-	/** ラベルをノードの左側に表示するノード */
-	left: Set<string>;
+	/** ラベルをノードの右側以外に表示するノードと、その位置 */
+	sides: Map<string, Exclude<LabelSide, "right">>;
 }
+
+/** ラベルを置く位置を試す順 */
+const SIDES: readonly LabelSide[] = ["right", "left", "above", "below"];
 
 /** ラベルの高さと、ノードとラベルの間隔 (ピクセル) */
 const LABEL_HEIGHT = 16;
@@ -91,12 +97,68 @@ class BoxIndex {
 			),
 		);
 	}
+
+	/** owner のノード自身の円を除いて、重なるノードの数 */
+	countNodes(box: Box, owner: string): number {
+		const nodes = new Set<string>();
+		for (const key of this.keys(box)) {
+			for (const other of this.cells.get(key) ?? []) {
+				if (
+					other.node !== undefined &&
+					other.node !== owner &&
+					overlaps(box, other)
+				) {
+					nodes.add(other.node);
+				}
+			}
+		}
+		return nodes.size;
+	}
+}
+
+/** ノードに対して side の位置に置いたラベルの範囲 */
+function labelBox(candidate: LabelCandidate, side: LabelSide): Box {
+	const { x, y, radius, width } = candidate;
+	const start = radius + LABEL_GAP;
+	switch (side) {
+		case "right":
+		case "left": {
+			const left = side === "right" ? x + start : x - start - width;
+			return {
+				left,
+				right: left + width,
+				top: y - LABEL_HEIGHT / 2,
+				bottom: y + LABEL_HEIGHT / 2,
+			};
+		}
+		case "above":
+		case "below": {
+			const top = side === "below" ? y + start : y - start - LABEL_HEIGHT;
+			return {
+				left: x - width / 2,
+				right: x + width / 2,
+				top,
+				bottom: top + LABEL_HEIGHT,
+			};
+		}
+	}
+}
+
+/** 余白を含めた範囲 */
+function padded(box: Box): Box {
+	return {
+		left: box.left - LABEL_MARGIN,
+		right: box.right + LABEL_MARGIN,
+		top: box.top - LABEL_MARGIN / 2,
+		bottom: box.bottom + LABEL_MARGIN / 2,
+	};
 }
 
 /**
- * 表示するラベルを、候補の順 (優先する順) に選ぶ。ほかのラベルやノード (先頭の数件はラベルだけ) と重なるものと、
- * 画面の面積あたりの上限を超えるものは表示しない (必ず表示する候補を除く)。
- * ラベルはノードの右側に置き、描画する領域の右端からはみ出す場合は左側に置く。どちらにも収まらなければ表示しない
+ * 表示するラベルを、候補の順 (優先する順) に選ぶ。
+ * ラベルは、ノードの右・左・上・下の順に、描画する領域に収まり、ほかのラベルやノードと重ならない位置に置く。
+ * そのような位置がないラベルと、画面の面積あたりの上限を超えるラベルは表示しない。
+ * ただし、先頭の数件は、重なるノードが最も少ない位置にも置き、必ず表示する候補は重なっても表示する (重ならない位置があればそこに置く)
  */
 export function placeLabels(
 	candidates: readonly LabelCandidate[],
@@ -122,56 +184,66 @@ export function placeLabels(
 		Math.floor((viewport.width * viewport.height) / AREA_PER_LABEL),
 	);
 	const visible = new Set<string>();
-	const left = new Set<string>();
+	const sides = new Map<string, Exclude<LabelSide, "right">>();
 	let count = 0;
 	for (const candidate of inside) {
-		const { key, x, y, radius, width, forced } = candidate;
+		const { key, radius, forced } = candidate;
 		if (!forced && (radius < MIN_RADIUS || count >= limit)) {
 			continue;
 		}
-		const top = y - LABEL_HEIGHT / 2;
-		const bottom = y + LABEL_HEIGHT / 2;
-		const right: Box = {
-			left: x + radius + LABEL_GAP,
-			right: x + radius + LABEL_GAP + width,
-			top,
-			bottom,
-		};
-		const leftBox: Box = {
-			left: x - radius - LABEL_GAP - width,
-			right: x - radius - LABEL_GAP,
-			top,
-			bottom,
-		};
-		const fitsRight = right.right <= viewport.width;
-		const fitsLeft = leftBox.left >= 0;
-		const box =
-			fitsRight || (!fitsLeft && forced)
-				? right
-				: fitsLeft
-					? leftBox
-					: undefined;
-		if (box === undefined) {
+		const fitting = SIDES.map((side) => ({
+			side,
+			box: labelBox(candidate, side),
+		})).filter(
+			({ box }) =>
+				box.left >= 0 &&
+				box.right <= viewport.width &&
+				box.top >= 0 &&
+				box.bottom <= viewport.height,
+		);
+		const free = fitting.find(
+			({ box }) => !index.collides(padded(box), key, false),
+		);
+		const placed =
+			free ??
+			(forced
+				? (fitting[0] ?? { side: "right", box: labelBox(candidate, "right") })
+				: count < PROMINENT_LABELS
+					? leastCrowded(
+							fitting.filter(
+								({ box }) => !index.collides(padded(box), key, true),
+							),
+							(box) => index.countNodes(padded(box), key),
+						)
+					: undefined);
+		if (placed === undefined) {
 			continue;
 		}
-		// 余白を含めた範囲で、ほかのラベルやノードと重ならないか調べる
-		const padded: Box = {
-			left: box.left - LABEL_MARGIN,
-			right: box.right + LABEL_MARGIN,
-			top: box.top - LABEL_MARGIN / 2,
-			bottom: box.bottom + LABEL_MARGIN / 2,
-		};
-		if (!forced && index.collides(padded, key, count < PROMINENT_LABELS)) {
-			continue;
-		}
-		index.add(box);
+		index.add(placed.box);
 		visible.add(key);
-		if (box === leftBox) {
-			left.add(key);
+		if (placed.side !== "right") {
+			sides.set(key, placed.side);
 		}
 		if (!forced) {
 			count++;
 		}
 	}
-	return { visible, left };
+	return { visible, sides };
+}
+
+/** 重なるノードが最も少ない位置。同じ数なら先の位置を選ぶ */
+function leastCrowded<T extends { box: Box }>(
+	options: readonly T[],
+	crowd: (box: Box) => number,
+): T | undefined {
+	let best: T | undefined;
+	let fewest = Number.POSITIVE_INFINITY;
+	for (const option of options) {
+		const count = crowd(option.box);
+		if (count < fewest) {
+			best = option;
+			fewest = count;
+		}
+	}
+	return best;
 }
