@@ -13,6 +13,7 @@ import {
 	layoutKey,
 } from "../../site/graph-data.ts";
 import { fitHierarchy, type HierarchyLevel } from "../hierarchy.ts";
+import { type LabelCandidate, placeLabels } from "../labels.ts";
 import {
 	appState,
 	navigate,
@@ -27,7 +28,7 @@ const THEMES = {
 	light: {
 		label: "#1d1b20",
 		labelBackdrop: "#ffffff",
-		edge: "rgba(121, 116, 126, 0.35)",
+		edge: "rgba(121, 116, 126, 0.22)",
 		dimmedEdge: "rgba(121, 116, 126, 0.06)",
 		dimmedNode: "#e6e0e9",
 		outgoing: "#6750a4",
@@ -36,7 +37,7 @@ const THEMES = {
 	dark: {
 		label: "#e6e0e9",
 		labelBackdrop: "#2b2930",
-		edge: "rgba(147, 143, 153, 0.35)",
+		edge: "rgba(147, 143, 153, 0.25)",
 		dimmedEdge: "rgba(147, 143, 153, 0.08)",
 		dimmedNode: "#36343b",
 		outgoing: "#d0bcff",
@@ -44,8 +45,8 @@ const THEMES = {
 	},
 } as const;
 
-/** 強調した用語の隣の用語は、この数までならラベルを必ず表示する */
-const MAX_NEIGHBOR_LABELS = 25;
+/** 強調した用語の隣の用語は、この数までならラベルを必ず表示する。多いとラベルが重なるため、少なめにする */
+const MAX_NEIGHBOR_LABELS = 12;
 
 function nodeColor(cluster: number, sizes: readonly number[]): string {
 	const index = clusterColorIndex(cluster, sizes);
@@ -106,6 +107,10 @@ export function GraphPane({
 		hovered: undefined as string | undefined,
 		matches: new Set<string>() as ReadonlySet<string>,
 		dark: false,
+		/** ラベルを表示するノードと、ラベルを左側に表示するノード */
+		labels: { visible: new Set<string>(), left: new Set<string>() },
+		/** 表示するラベルの選び直しを、次の描画の前に予約する */
+		scheduleLabels: () => {},
 	});
 	const [status, setStatus] = useState<Status>({ state: "loading" });
 	const { cluster, layout } = appState.value;
@@ -148,6 +153,7 @@ export function GraphPane({
 					);
 				}
 			});
+			highlight.current.scheduleLabels();
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
@@ -260,6 +266,7 @@ export function GraphPane({
 					.getCamera()
 					.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
 			}
+			highlight.current.scheduleLabels();
 			setStatus({
 				state: "ready",
 				nodes: data.nodes.length,
@@ -292,7 +299,7 @@ export function GraphPane({
 		highlight.current.selected = term;
 		highlight.current.matches = matches;
 		highlight.current.dark = dark;
-		renderer.current?.refresh({ skipIndexation: true });
+		highlight.current.scheduleLabels();
 	}, [term, matches, dark]);
 
 	/** 強調の状態に応じて、ノードと線の見た目を変える描画器を作る */
@@ -313,46 +320,32 @@ export function GraphPane({
 			},
 			nodeReducer: (key, display) => {
 				const theme = colors();
+				// ラベルは、重ならないように選んだもの (placeLabels の結果) だけを表示する
 				const shown = {
 					...display,
 					labelColor: theme.label,
 					backdropColor: theme.labelBackdrop,
+					labelVisibility: state.labels.visible.has(key)
+						? ("visible" as const)
+						: ("hidden" as const),
+					...(state.labels.left.has(key)
+						? { labelPosition: "left" as const }
+						: {}),
 				};
+				const dimmed = { ...shown, color: theme.dimmedNode, zIndex: 0 };
 				const center = focus();
 				if (center !== undefined && target.hasNode(center)) {
 					if (key === center) {
-						return { ...shown, labelVisibility: "visible", zIndex: 2 };
+						return { ...shown, zIndex: 2 };
 					}
-					if (target.areNeighbors(key, center)) {
-						return {
-							...shown,
-							labelVisibility:
-								target.degree(center) <= MAX_NEIGHBOR_LABELS
-									? "visible"
-									: "auto",
-							zIndex: 1,
-						};
-					}
-					return {
-						...shown,
-						color: theme.dimmedNode,
-						labelVisibility: "hidden",
-						zIndex: 0,
-					};
+					return target.areNeighbors(key, center)
+						? { ...shown, zIndex: 1 }
+						: dimmed;
 				}
 				if (state.matches.size > 0) {
-					return state.matches.has(key)
-						? { ...shown, labelVisibility: "visible", zIndex: 1 }
-						: {
-								...shown,
-								color: theme.dimmedNode,
-								labelVisibility: "hidden",
-								zIndex: 0,
-							};
+					return state.matches.has(key) ? { ...shown, zIndex: 1 } : dimmed;
 				}
-				return key === state.selected
-					? { ...shown, labelVisibility: "visible", zIndex: 2 }
-					: shown;
+				return key === state.selected ? { ...shown, zIndex: 2 } : shown;
 			},
 			edgeReducer: (key, display) => {
 				const theme = colors();
@@ -386,14 +379,90 @@ export function GraphPane({
 				return { ...display, color: theme.edge };
 			},
 		});
+		/** ラベルの幅を測るための canvas。sigma の既定のラベルの書体 (14px sans-serif) で測る */
+		const measure = document.createElement("canvas").getContext("2d");
+		const widths = new Map<string, number>();
+		const labelWidth = (label: string) => {
+			let width = widths.get(label);
+			if (width === undefined) {
+				if (measure !== null) {
+					measure.font = "14px sans-serif";
+				}
+				width = measure?.measureText(label).width ?? label.length * 8;
+				widths.set(label, width);
+			}
+			return width;
+		};
+		/** 表示するラベルを、優先する順に重ならないものだけ選び直す */
+		const updateLabels = () => {
+			const center = focus();
+			const hasCenter = center !== undefined && target.hasNode(center);
+			const neighbors = hasCenter
+				? new Set(target.neighbors(center))
+				: undefined;
+			const forcedNeighbors =
+				hasCenter && target.degree(center) <= MAX_NEIGHBOR_LABELS;
+			const ratio = created.getCamera().ratio;
+			const priority = (key: string) =>
+				key === center || key === state.selected
+					? 3
+					: neighbors?.has(key) || state.matches.has(key)
+						? 2
+						: 1;
+			const candidates: (LabelCandidate & {
+				priority: number;
+				size: number;
+			})[] = [];
+			target.forEachNode((key, attributes) => {
+				// 薄く表示しているノードには、ラベルを表示しない
+				if (neighbors !== undefined && key !== center && !neighbors.has(key)) {
+					return;
+				}
+				if (
+					neighbors === undefined &&
+					state.matches.size > 0 &&
+					!state.matches.has(key)
+				) {
+					return;
+				}
+				const position = created.graphToViewport({
+					x: attributes.x as number,
+					y: attributes.y as number,
+				});
+				const size = attributes.size as number;
+				const level = priority(key);
+				candidates.push({
+					key,
+					x: position.x,
+					y: position.y,
+					// ノードの大きさは、拡大率の平方根に反比例して描かれる
+					radius: size / Math.sqrt(ratio),
+					width: labelWidth(String(attributes.label ?? "")),
+					forced:
+						level === 3 || (forcedNeighbors && neighbors?.has(key) === true),
+					priority: level,
+					size,
+				});
+			});
+			candidates.sort((a, b) => b.priority - a.priority || b.size - a.size);
+			state.labels = placeLabels(candidates, created.getDimensions());
+			created.refresh({ skipIndexation: true });
+		};
+		let scheduled = 0;
+		state.scheduleLabels = () => {
+			cancelAnimationFrame(scheduled);
+			scheduled = requestAnimationFrame(updateLabels);
+		};
+		created.getCamera().on("updated", state.scheduleLabels);
+		created.on("resize", state.scheduleLabels);
 		created.on("afterRender", drawGuides);
 		created.on("enterNode", ({ node }) => {
 			state.hovered = node;
-			created.refresh({ skipIndexation: true });
+			state.scheduleLabels();
 		});
 		created.on("leaveNode", () => {
 			state.hovered = undefined;
-			created.refresh({ skipIndexation: true });
+			state.scheduleLabels();
 		});
 		created.on("clickNode", ({ node }) => {
 			navigate({ term: node });
@@ -438,8 +507,7 @@ export function GraphPane({
 				</p>
 				{status.state === "ready" && layout === "hierarchy" && (
 					<p>
-						階層配置:
-						多くの線は、上の層の用語から下の層の用語への参照です。下から上への線は、循環する参照の一部です。帯の番号は層を表します。
+						階層配置: 線はおおむね、上の層の用語から下の層の用語への参照です。
 					</p>
 				)}
 				{status.state === "ready" && term !== undefined && (
