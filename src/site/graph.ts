@@ -265,11 +265,9 @@ function hierarchyLayout(count: number, edges: GraphEdge[]): number[] {
 		// sigma では y が大きいほど上に描くため、上の層ほど大きな値にする
 		result[node * 2 + 1] = -(levelOf.get(y) ?? 0) * HIERARCHY_LEVEL_GAP;
 	}
+	// 行の両端に余白を残して等間隔に並べ、層の番号の表示と重ならないようにする
 	isolated.forEach((node, index) => {
-		result[node * 2] =
-			isolated.length === 1
-				? left + width / 2
-				: left + (width * index) / (isolated.length - 1);
+		result[node * 2] = left + (width * (index + 1)) / (isolated.length + 1);
 		result[node * 2 + 1] = -levels.length * HIERARCHY_LEVEL_GAP;
 	});
 	return result;

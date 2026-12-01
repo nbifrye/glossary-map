@@ -279,27 +279,27 @@ details > summary {
 	pointer-events: none;
 }
 
-/* 階層配置の層の帯。1 つおきに色を付け、層の境目に線を引く */
+/* 階層配置の層の帯。グラフの邪魔にならないように、1 つおきに薄い色を付けるだけにする */
 .guide-band {
 	position: absolute;
 	inset-inline: 0;
-	border-block-start: 1px dashed var(--md-sys-color-outline-variant);
 }
 
 .guide-band.alt {
-	background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+	background: color-mix(
+		in srgb,
+		var(--md-sys-color-on-surface) 4%,
+		transparent
+	);
 }
 
 .guide-label {
 	position: absolute;
-	inset-inline-start: 8px;
+	inset-inline-start: 6px;
 	translate: 0 -50%;
-	padding: 0 6px;
-	border-radius: var(--md-sys-shape-corner-small);
-	font-size: 11px;
-	line-height: 16px;
-	color: var(--md-sys-color-on-surface-variant);
-	background: var(--md-sys-color-surface-container-high);
+	font-size: 10px;
+	line-height: 12px;
+	color: var(--md-sys-color-outline);
 }
 
 .graph-status {
