@@ -289,38 +289,23 @@ function ClusterList({ graph }: { graph: GraphData }) {
 function SourceInfo({ glossary }: { glossary: GlossarySummary }) {
 	const { source } = glossary;
 	return (
-		<>
-			<section class="section" aria-labelledby="source-heading">
-				<h2 id="source-heading">原典</h2>
-				<dl class="fields">
-					<dt>名称</dt>
-					<dd lang="en">{source.name}</dd>
-					<dt>バージョン</dt>
-					<dd lang="en">{source.version}</dd>
-					<dt>公開日</dt>
-					<dd>{source.published}</dd>
-					<dt>URL</dt>
-					<dd>
-						<a href={source.url}>{source.url}</a>
-					</dd>
-					<dt>取得日</dt>
-					<dd>{source.retrieved}</dd>
-				</dl>
-			</section>
-			<section class="section" aria-labelledby="criteria-heading">
-				<h2 id="criteria-heading">参照の基準</h2>
-				<dl class="criteria">
-					{glossary.criteria.map((criterion) => (
-						<>
-							<dt id={`criterion-${criterion.id}`}>
-								<code>{criterion.id}</code>
-							</dt>
-							<dd>{criterion.description}</dd>
-						</>
-					))}
-				</dl>
-			</section>
-		</>
+		<section class="section" aria-labelledby="source-heading">
+			<h2 id="source-heading">原典</h2>
+			<dl class="fields">
+				<dt>名称</dt>
+				<dd lang="en">{source.name}</dd>
+				<dt>バージョン</dt>
+				<dd lang="en">{source.version}</dd>
+				<dt>公開日</dt>
+				<dd>{source.published}</dd>
+				<dt>URL</dt>
+				<dd>
+					<a href={source.url}>{source.url}</a>
+				</dd>
+				<dt>取得日</dt>
+				<dd>{source.retrieved}</dd>
+			</dl>
+		</section>
 	);
 }
 

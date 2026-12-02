@@ -615,15 +615,6 @@ dl.fields dd {
 	overflow-wrap: anywhere;
 }
 
-dl.criteria dt {
-	margin-block-start: 8px;
-}
-
-dl.criteria dd {
-	margin: 4px 0 0;
-	color: var(--md-sys-color-on-surface-variant);
-}
-
 .narrow-only {
 	display: none;
 }
