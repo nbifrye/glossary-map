@@ -152,6 +152,46 @@ test("階層配置では、層ごとに帯を表示する", async ({ page }) => 
 	await expect(bands).toHaveCount(0);
 });
 
+test("カーソルの位置を中心に拡大し、ドラッグでは平行移動しない", async ({
+	page,
+}) => {
+	await page.goto("./?layout=hierarchy");
+	if (
+		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
+	) {
+		return;
+	}
+	const canvas = await page.locator(".graph-canvas").boundingBox();
+	const band = page.locator(".guide-band").first();
+	const before = await band.boundingBox();
+	if (canvas === null || before === null) {
+		throw new Error("グラフの領域が見つかりません");
+	}
+	// いちばん上の層の帯の上で拡大すると、拡大した帯もカーソルの位置に残る
+	const x = canvas.x + canvas.width / 4;
+	const y = before.y + before.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.wheel(0, -100);
+	// 1 回のホイール操作で 1.7 倍 (sigma.js の既定) に拡大し終えるまで待つ
+	await expect
+		.poll(async () => (await band.boundingBox())?.height ?? 0)
+		.toBeCloseTo(before.height * 1.7, 0);
+	const zoomed = await band.boundingBox();
+	expect(zoomed?.y).toBeLessThan(y);
+	expect((zoomed?.y ?? 0) + (zoomed?.height ?? 0)).toBeGreaterThan(y);
+	// ドラッグしても、帯の位置は変わらない
+	await page.mouse.down();
+	await page.mouse.move(x + 100, y + 100, { steps: 5 });
+	await page.mouse.up();
+	expect(await band.boundingBox()).toEqual(zoomed);
+	// 元の大きさまで縮小すると、全体を表示したときの位置に戻る
+	await page.mouse.move(canvas.x + canvas.width - 40, canvas.y + 40);
+	await page.mouse.wheel(0, 100);
+	await expect
+		.poll(async () => (await band.boundingBox())?.y ?? 0)
+		.toBeCloseTo(before.y, 0);
+});
+
 test("用語を選んでいるときは周辺グラフに切り替えられる", async ({ page }) => {
 	await page.goto("./");
 	await expect(page.getByLabel("表示", { exact: true })).toBeDisabled();
