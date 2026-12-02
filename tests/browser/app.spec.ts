@@ -57,7 +57,7 @@ test("検索して選んだ用語の詳細を、ページを読み込み直さ�
 }) => {
 	await page.goto("./");
 	await markPage(page);
-	await page.getByLabel("見出しと訳文で検索").fill("ハッシュ");
+	await page.getByLabel("検索", { exact: true }).fill("ハッシュ");
 	await expect(page.locator(".search-results li")).toHaveCount(1);
 	await page.getByRole("link", { name: "hash function" }).click();
 	await expect(page).toHaveURL(/\?term=hash-function$/);
@@ -71,7 +71,7 @@ test("検索して選んだ用語の詳細を、ページを読み込み直さ�
 
 test("全角の英字でも、NFKC で正規化して検索する", async ({ page }) => {
 	await page.goto("./");
-	await page.getByLabel("見出しと訳文で検索").fill("ＨＡＳＨ");
+	await page.getByLabel("検索", { exact: true }).fill("ＨＡＳＨ");
 	await expect(
 		page
 			.locator(".search-results")
@@ -104,7 +104,7 @@ test("参照先と参照元を、根拠とともに確認できる", async ({ pa
 		detail.getByRole("heading", { name: "参照元 (1 語)" }),
 	).toBeVisible();
 	await expect(
-		detail.getByText("「hash function」 (26 〜 38 文字目、基準: emphasis)"),
+		detail.getByText("「hash function」 (26 〜 38 文字目、emphasis)"),
 	).toBeVisible();
 	await detail
 		.getByRole("link", { name: "authenticated protected channel" })
@@ -129,9 +129,7 @@ test("用語を選ぶと、線の色の凡例を表示する", async ({ page }) 
 	await expect(page.locator(".graph-legend")).toHaveCount(0);
 	await page.goto("./?term=hash-function");
 	await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
-	await expect(page.locator(".graph-legend")).toHaveText(
-		/選んだ用語から参照先への線.*参照元から選んだ用語への線/,
-	);
+	await expect(page.locator(".graph-legend")).toHaveText(/参照先.*参照元/);
 });
 
 test("階層配置では、層ごとに帯を表示する", async ({ page }) => {
@@ -144,9 +142,6 @@ test("階層配置では、層ごとに帯を表示する", async ({ page }) => 
 	// 参照し合わない用語の行を含めて 16 行
 	const bands = page.locator(".guide-band");
 	await expect(bands).toHaveCount(16);
-	await expect(page.locator(".graph-status")).toContainText(
-		"いちばん下の行は、どの用語とも参照し合わない用語です。",
-	);
 	// ほかの配置に切り替えると、帯を消す
 	await page.getByLabel("配置", { exact: true }).selectOption("forceatlas2");
 	await expect(bands).toHaveCount(0);
@@ -283,7 +278,7 @@ test.describe("狭い画面", () => {
 		await page.goto("./");
 		await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/);
 		await page.getByRole("button", { name: "検索と設定" }).click();
-		await page.getByLabel("見出しと訳文で検索").fill("approved");
+		await page.getByLabel("検索", { exact: true }).fill("approved");
 		await page.getByRole("link", { name: "approved cryptography" }).click();
 		await expect(page.locator("#detail-heading")).toBeVisible();
 		await page.getByRole("button", { name: "グラフを表示" }).click();

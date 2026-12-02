@@ -597,29 +597,27 @@ export function GraphPane({
 				<div class="graph-canvas" ref={container} />
 			</div>
 			<div class="graph-status">
-				<p data-graph-status aria-live="polite">
+				{/* 表示している用語と線の数は、スクリーンリーダーにだけ伝える */}
+				<p
+					data-graph-status
+					aria-live="polite"
+					class={status.state === "ready" ? "visually-hidden" : undefined}
+				>
 					{status.state === "loading"
 						? "グラフを読み込んでいます。"
 						: status.state === "ready"
 							? `${status.nodes} 語の用語と ${status.edges} 本の線を表示しています。`
 							: `グラフを表示できませんでした: ${status.message}`}
 				</p>
-				{status.state === "ready" && layout === "hierarchy" && (
-					<p>
-						階層配置: 線はおおむね、上の層の用語から下の層の用語への参照です。
-						{data?.nodes.some((node) => node.degree === 0) &&
-							"いちばん下の行は、どの用語とも参照し合わない用語です。"}
-					</p>
-				)}
 				{status.state === "ready" && term !== undefined && (
 					<p class="graph-legend">
 						<span>
 							<LineSwatch color={theme.outgoing} />
-							選んだ用語から参照先への線
+							参照先
 						</span>
 						<span>
 							<LineSwatch color={theme.incoming} />
-							参照元から選んだ用語への線
+							参照元
 						</span>
 					</p>
 				)}

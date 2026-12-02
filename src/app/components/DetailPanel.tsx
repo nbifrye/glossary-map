@@ -5,7 +5,6 @@ import { CLUSTERINGS, type GraphData } from "../../site/graph-data.ts";
 import { applyReferences } from "../../site/rich-text.ts";
 import { loadTerm } from "../api.ts";
 import { Icon } from "../icons.tsx";
-import { ReferenceNote } from "../notes.tsx";
 import {
 	appState,
 	focusedCluster,
@@ -30,7 +29,7 @@ function Evidence({
 	const position = `${multipleDefinitions ? `定義 ${reference.definition + 1} の ` : ""}${reference.start + 1} 〜 ${reference.end} 文字目`;
 	return (
 		<>
-			「<span lang="en">{reference.text}</span>」 ({position}、基準:{" "}
+			「<span lang="en">{reference.text}</span>」 ({position}、
 			<a href={`#criterion-${reference.criterion}`}>
 				<code>{reference.criterion}</code>
 			</a>
@@ -50,7 +49,7 @@ function ReferenceList({
 	multipleDefinitions: (term: string) => boolean;
 }) {
 	if (references.length === 0) {
-		return <p>ありません。</p>;
+		return null;
 	}
 	const nodes = new Map(graph.nodes.map((node) => [node.slug, node]));
 	return (
@@ -108,7 +107,7 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 			{term.definitions.map((definition, number) => (
 				<section class="card">
 					<h3>{multiple ? `定義 ${number + 1}` : "定義"}</h3>
-					<h4>原文</h4>
+					<h4 class="visually-hidden">原文</h4>
 					<div class="source" lang="en">
 						<RichText
 							blocks={applyReferences(
@@ -123,13 +122,12 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 							)}
 						/>
 					</div>
-					<h4>訳文</h4>
+					<h4 class="visually-hidden">訳文</h4>
 					<div class="translation">
 						<RichText blocks={applyReferences(definition.translation, [])} />
 					</div>
 					<p class="location">
 						<Icon name="article" />
-						<span>原典の該当箇所:</span>{" "}
 						{definition.location.url !== undefined ? (
 							<a href={definition.location.url}>
 								{definition.location.label ?? "原典を開く"}
@@ -141,17 +139,15 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 				</section>
 			))}
 			<section class="panel-section">
-				<h3>参照</h3>
-				<ReferenceNote />
-				<h4>参照先 ({outgoingTerms.size} 語)</h4>
-				<p>この用語の定義が参照している用語です。</p>
+				<h3>参照先 ({outgoingTerms.size} 語)</h3>
 				<ReferenceList
 					references={term.outgoing}
 					graph={graph}
 					multipleDefinitions={() => multiple}
 				/>
-				<h4>参照元 ({incomingTerms.size} 語)</h4>
-				<p>定義の中でこの用語を参照している用語です。</p>
+			</section>
+			<section class="panel-section">
+				<h3>参照元 ({incomingTerms.size} 語)</h3>
 				<ReferenceList
 					references={term.incoming}
 					graph={graph}
@@ -184,7 +180,7 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 											用語群 {cluster + 1} ({size} 語)
 										</button>
 									) : (
-										"どの用語ともまとまっていません"
+										"なし"
 									)}
 								</dd>
 							</>
@@ -205,11 +201,9 @@ function EdgeDetail({ edge }: { edge: SelectedEdge }) {
 			</h2>
 			<p>
 				<TermLink node={source} />
-				{" から "}
+				{" → "}
 				<TermLink node={target} />
-				{" への参照です。"}
 			</p>
-			<ReferenceNote />
 			<ul>
 				{edge.references.map((reference) => (
 					<li>
