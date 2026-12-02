@@ -578,20 +578,15 @@ export function GraphPane({
 							? `${status.nodes} 語の用語と ${status.edges} 本の線を表示しています。`
 							: `グラフを表示できませんでした: ${status.message}`}
 				</p>
-				{status.state === "ready" &&
-					layout === "hierarchy" &&
-					data?.nodes.some((node) => node.degree === 0) && (
-						<p>いちばん下の行は、どの用語とも参照し合わない用語です。</p>
-					)}
 				{status.state === "ready" && term !== undefined && (
 					<p class="graph-legend">
 						<span>
 							<LineSwatch color={theme.outgoing} />
-							参照先への線
+							参照先
 						</span>
 						<span>
 							<LineSwatch color={theme.incoming} />
-							参照元からの線
+							参照元
 						</span>
 					</p>
 				)}

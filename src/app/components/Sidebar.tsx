@@ -138,7 +138,7 @@ function Search({ graph }: { graph: GraphData }) {
 		<search class="section">
 			<h2 class="visually-hidden">検索</h2>
 			<div class="field">
-				<label for="search-query">見出しと訳文で検索</label>
+				<label for="search-query">検索</label>
 				<Icon name="search" class="field-leading" />
 				<input
 					id="search-query"
@@ -148,7 +148,7 @@ function Search({ graph }: { graph: GraphData }) {
 					onInput={(event) => setQuery(event.currentTarget.value)}
 				/>
 			</div>
-			<p aria-live="polite" class="supporting-text">
+			<p aria-live="polite" class="visually-hidden">
 				{normalized === ""
 					? ""
 					: `${results.length} 語の用語が見つかりました。`}
@@ -239,7 +239,6 @@ function ClusterList({ graph }: { graph: GraphData }) {
 								</span>
 								<Icon name="expandMore" class="expand-icon" />
 							</summary>
-							<h3>構成する用語</h3>
 							<ul class="terms">
 								{members.map((member) => (
 									<li>
@@ -247,20 +246,19 @@ function ClusterList({ graph }: { graph: GraphData }) {
 									</li>
 								))}
 							</ul>
-							<h3>用語群内の参照</h3>
-							{edges.length === 0 ? (
-								<p>ありません。</p>
-							) : (
-								<ul class="terms">
-									{edges.map((edge) => (
-										<li>
-											<TermLink node={node(edge.source)} />
-											{" から "}
-											<TermLink node={node(edge.target)} />
-											{` へ (${edge.references.length} 件)`}
-										</li>
-									))}
-								</ul>
+							{edges.length > 0 && (
+								<>
+									<h3>用語群内の参照</h3>
+									<ul class="terms">
+										{edges.map((edge) => (
+											<li>
+												<TermLink node={node(edge.source)} />
+												{" → "}
+												<TermLink node={node(edge.target)} />
+											</li>
+										))}
+									</ul>
+								</>
 							)}
 						</details>
 					);
@@ -269,9 +267,7 @@ function ClusterList({ graph }: { graph: GraphData }) {
 					<details key={`${clustering}-singles`}>
 						<summary>
 							<Swatch color={OTHER_COLOR} />
-							<span class="summary-text">
-								どの用語ともまとまらなかった用語 ({singles.length} 語)
-							</span>
+							<span class="summary-text">その他 ({singles.length} 語)</span>
 							<Icon name="expandMore" class="expand-icon" />
 						</summary>
 						<ul class="terms">
@@ -295,21 +291,9 @@ function About({ glossary }: { glossary: GlossarySummary }) {
 	return (
 		<section class="section" aria-labelledby="about-heading">
 			<h2 id="about-heading">この用語集について</h2>
-			<p>
-				{glossary.termCount} 語の用語と、{glossary.referenceCount}{" "}
-				件の参照があります。
+			<p class="note">
+				参照は依存関係や学習順序を示しません。用語群は自動で算出したもので、原典の分類ではありません。
 			</p>
-			<div class="note">
-				<Icon name="info" />
-				<div>
-					<p>
-						参照は、定義の中でほかの用語を指している箇所です。必須の依存関係や学習順序を示すものではありません。
-					</p>
-					<p>
-						用語群は、参照をもとに自動で算出したまとまりです。原典の公式な分類ではありません。
-					</p>
-				</div>
-			</div>
 			<h3>原典</h3>
 			<dl class="fields">
 				<dt>名称</dt>
@@ -325,7 +309,7 @@ function About({ glossary }: { glossary: GlossarySummary }) {
 				<dt>取得日</dt>
 				<dd>{source.retrieved}</dd>
 			</dl>
-			<h3>参照と判定する基準</h3>
+			<h3>参照の基準</h3>
 			<dl class="criteria">
 				{glossary.criteria.map((criterion) => (
 					<>
