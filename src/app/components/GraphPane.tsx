@@ -2,6 +2,7 @@ import Graph from "graphology";
 import { useEffect, useRef, useState } from "preact/hooks";
 import Sigma from "sigma";
 import { extremityArrow } from "sigma/rendering";
+import type { CameraState } from "sigma/types";
 import {
 	CLUSTER_COLORS,
 	clusterColorIndex,
@@ -79,6 +80,64 @@ function viewportOf(element: HTMLElement): Viewport {
 /** 各ノードを描く半径。選んだ用語は大きく描くが、配置の調整ではほかの用語と同じに扱う */
 function radiiOf(data: GraphData): number[] {
 	return data.nodes.map((node) => nodeRadius(node.degree));
+}
+
+/** グラフ全体を表示するときの視点 */
+const HOME: CameraState = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
+
+/**
+ * 視点が、カーソルや指の位置を中心にした拡大・縮小でしか動かないようにする。
+ * ドラッグでは平行移動しないようにし、2 本の指によるピンチ操作は、指の中点を中心にした
+ * 拡大・縮小だけにする (sigma.js のピンチ操作は、指の動きに合わせて平行移動もするため)。
+ * また、元の大きさまで縮小すれば全体を表示した状態に戻るように、全体を表示したときの範囲の外は表示しない
+ */
+function restrictCamera(sigma: Sigma) {
+	const camera = sigma.getCamera();
+	sigma.getMouseCaptor().on("mousemovebody", (event) => {
+		event.preventSigmaDefault();
+	});
+	sigma.getTouchCaptor().on("touchmove", (event) => {
+		event.preventSigmaDefault();
+		const [a, b] = event.touches;
+		const [previousA, previousB] = event.previousTouches;
+		if (
+			a === undefined ||
+			b === undefined ||
+			previousA === undefined ||
+			previousB === undefined
+		) {
+			return;
+		}
+		const distance = Math.hypot(a.x - b.x, a.y - b.y);
+		const previousDistance = Math.hypot(
+			previousA.x - previousB.x,
+			previousA.y - previousB.y,
+		);
+		if (distance === 0 || previousDistance === 0) {
+			return;
+		}
+		const ratio = camera.getBoundedRatio(
+			(camera.ratio * previousDistance) / distance,
+		);
+		const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+		camera.setState(sigma.getViewportZoomedState(center, ratio));
+	});
+	camera.on("updated", (state) => {
+		// 全体を表示したときに、画面の端に表示される位置 (視点の中心からの距離)
+		const corner = sigma.viewportToFramedGraph(
+			{ x: 0, y: 0 },
+			{ cameraState: HOME },
+		);
+		const clamp = (value: number, edge: number) => {
+			const limit = Math.max(0, (1 - state.ratio) * Math.abs(edge - 0.5));
+			return Math.min(Math.max(value, 0.5 - limit), 0.5 + limit);
+		};
+		const x = clamp(state.x, corner.x);
+		const y = clamp(state.y, corner.y);
+		if (x !== state.x || y !== state.y) {
+			camera.setState({ x, y });
+		}
+	});
 }
 
 /** 線の色の凡例に使う、短い線の見本 */
@@ -270,9 +329,7 @@ export function GraphPane({
 				renderer.current = createRenderer(container.current, target);
 			} else {
 				// 表示するデータや配置が変わったら、全体が見えるように視点を戻す
-				renderer.current
-					.getCamera()
-					.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+				renderer.current.getCamera().setState(HOME);
 			}
 			highlight.current.scheduleLabels();
 			setStatus({
@@ -323,9 +380,9 @@ export function GraphPane({
 			settings: {
 				enableEdgeEvents: true,
 				// グラフは拡大・縮小だけできるようにする。タッチ操作で意図せず視点や配置が変わらないように、
-				// 平行移動・回転・ノードの移動はできないようにする
+				// 回転・ノードの移動はできないようにする。拡大・縮小の中心をカーソルや指の位置にするため、
+				// 視点の移動は無効にせず、ドラッグによる平行移動だけを restrictCamera で止める
 				enableNodeDrag: false,
-				enableCameraPanning: false,
 				enableCameraRotation: false,
 				enableCameraMouseRotation: false,
 				// 配置ごとに座標の尺度が違っても同じ大きさで描くように、ノードの大きさを画面のピクセルで指定する
@@ -463,6 +520,7 @@ export function GraphPane({
 			cancelAnimationFrame(scheduled);
 			scheduled = requestAnimationFrame(updateLabels);
 		};
+		restrictCamera(created);
 		created.getCamera().on("updated", state.scheduleLabels);
 		created.on("resize", state.scheduleLabels);
 		created.on("afterRender", drawGuides);
