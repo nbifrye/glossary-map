@@ -310,6 +310,11 @@ details > summary {
 	margin: 0;
 }
 
+/* 表示する説明や凡例がないときは、帯を表示しない */
+.graph-status:not(:has(> p:not(.visually-hidden))) {
+	padding: 0;
+}
+
 .graph-legend {
 	display: flex;
 	flex-wrap: wrap;
@@ -357,6 +362,11 @@ details > summary {
 
 .note p {
 	margin: 0;
+}
+
+.note > div {
+	display: grid;
+	gap: 8px;
 }
 
 /* テキストフィールドと選択欄 (outlined) */

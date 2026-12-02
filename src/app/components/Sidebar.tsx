@@ -9,7 +9,6 @@ import type { GlossarySummary } from "../../site/export.ts";
 import type { GraphData, GraphNode } from "../../site/graph-data.ts";
 import { normalize } from "../../site/search.ts";
 import { Icon } from "../icons.tsx";
-import { ClusterNote, ReferenceNote } from "../notes.tsx";
 import {
 	appState,
 	focusedCluster,
@@ -62,7 +61,6 @@ function Controls({ glossaries }: { glossaries: GlossarySummary[] }) {
 					id="control-view"
 					value={state.term === undefined ? "full" : state.view}
 					disabled={state.term === undefined}
-					aria-describedby="control-view-hint"
 					onChange={(event) =>
 						navigate({
 							view:
@@ -77,9 +75,6 @@ function Controls({ glossaries }: { glossaries: GlossarySummary[] }) {
 				</select>
 				<Icon name="dropDown" class="field-trailing" />
 			</div>
-			<p id="control-view-hint" class="supporting-text">
-				周辺グラフは、用語を選んでいるときに表示できます。
-			</p>
 			<div class="field">
 				<label for="control-cluster">用語群</label>
 				<select
@@ -220,19 +215,11 @@ function ClusterList({ graph }: { graph: GraphData }) {
 	return (
 		<section class="section" aria-labelledby="clusters-heading">
 			<h2 id="clusters-heading">用語群 ({CLUSTERING_NAMES[clustering]})</h2>
-			<p>
-				{groups.length} 個の用語群と、どの用語ともまとまらなかった{" "}
-				{singles.length} 語の用語があります。
-			</p>
 			<div ref={list}>
 				{groups.map(({ cluster, members, edges }) => {
 					const color = clusterColorIndex(
 						cluster,
 						graph.clusterings[clustering].sizes,
-					);
-					const references = edges.reduce(
-						(sum, edge) => sum + edge.references.length,
-						0,
 					);
 					return (
 						<details
@@ -248,8 +235,7 @@ function ClusterList({ graph }: { graph: GraphData }) {
 									}
 								/>
 								<span class="summary-text">
-									用語群 {cluster + 1} ({members.length} 語、用語群内の参照{" "}
-									{references} 件)
+									用語群 {cluster + 1} ({members.length} 語)
 								</span>
 								<Icon name="expandMore" class="expand-icon" />
 							</summary>
@@ -313,8 +299,17 @@ function About({ glossary }: { glossary: GlossarySummary }) {
 				{glossary.termCount} 語の用語と、{glossary.referenceCount}{" "}
 				件の参照があります。
 			</p>
-			<ReferenceNote />
-			<ClusterNote />
+			<div class="note">
+				<Icon name="info" />
+				<div>
+					<p>
+						参照は、定義の中でほかの用語を指している箇所です。必須の依存関係や学習順序を示すものではありません。
+					</p>
+					<p>
+						用語群は、参照をもとに自動で算出したまとまりです。原典の公式な分類ではありません。
+					</p>
+				</div>
+			</div>
 			<h3>原典</h3>
 			<dl class="fields">
 				<dt>名称</dt>

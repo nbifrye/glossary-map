@@ -5,7 +5,6 @@ import { CLUSTERINGS, type GraphData } from "../../site/graph-data.ts";
 import { applyReferences } from "../../site/rich-text.ts";
 import { loadTerm } from "../api.ts";
 import { Icon } from "../icons.tsx";
-import { ReferenceNote } from "../notes.tsx";
 import {
 	appState,
 	focusedCluster,
@@ -142,16 +141,13 @@ function TermDetail({ term, graph }: { term: TermData; graph: GraphData }) {
 			))}
 			<section class="panel-section">
 				<h3>参照</h3>
-				<ReferenceNote />
 				<h4>参照先 ({outgoingTerms.size} 語)</h4>
-				<p>この用語の定義が参照している用語です。</p>
 				<ReferenceList
 					references={term.outgoing}
 					graph={graph}
 					multipleDefinitions={() => multiple}
 				/>
 				<h4>参照元 ({incomingTerms.size} 語)</h4>
-				<p>定義の中でこの用語を参照している用語です。</p>
 				<ReferenceList
 					references={term.incoming}
 					graph={graph}
@@ -209,7 +205,6 @@ function EdgeDetail({ edge }: { edge: SelectedEdge }) {
 				<TermLink node={target} />
 				{" への参照です。"}
 			</p>
-			<ReferenceNote />
 			<ul>
 				{edge.references.map((reference) => (
 					<li>
