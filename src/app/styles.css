@@ -350,13 +350,6 @@ details > summary {
 	margin-block: 8px;
 }
 
-.section .note {
-	font-size: 12px;
-	line-height: 16px;
-	letter-spacing: 0.4px;
-	color: var(--md-sys-color-on-surface-variant);
-}
-
 /* テキストフィールドと選択欄 (outlined) */
 
 .field {
@@ -620,15 +613,6 @@ dl.fields dt {
 dl.fields dd {
 	margin: 0;
 	overflow-wrap: anywhere;
-}
-
-dl.criteria dt {
-	margin-block-start: 8px;
-}
-
-dl.criteria dd {
-	margin: 4px 0 0;
-	color: var(--md-sys-color-on-surface-variant);
 }
 
 .narrow-only {

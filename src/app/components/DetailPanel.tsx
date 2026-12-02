@@ -30,10 +30,7 @@ function Evidence({
 	return (
 		<>
 			「<span lang="en">{reference.text}</span>」 ({position}、
-			<a href={`#criterion-${reference.criterion}`}>
-				<code>{reference.criterion}</code>
-			</a>
-			)
+			<code>{reference.criterion}</code>)
 		</>
 	);
 }
