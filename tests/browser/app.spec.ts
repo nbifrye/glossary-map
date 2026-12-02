@@ -172,10 +172,10 @@ test("カーソルの位置を中心に拡大し、ドラッグでは平行移�
 	const y = before.y + before.height / 2;
 	await page.mouse.move(x, y);
 	await page.mouse.wheel(0, -100);
-	// 1 回のホイール操作で 1.7 倍 (sigma.js の既定) に拡大し終えるまで待つ
+	// スクロール量 100 のホイール操作では、2 の 0.2 乗倍 (約 1.15 倍) に拡大する
 	await expect
 		.poll(async () => (await band.boundingBox())?.height ?? 0)
-		.toBeCloseTo(before.height * 1.7, 0);
+		.toBeCloseTo(before.height * 2 ** 0.2, 0);
 	const zoomed = await band.boundingBox();
 	expect(zoomed?.y).toBeLessThan(y);
 	expect((zoomed?.y ?? 0) + (zoomed?.height ?? 0)).toBeGreaterThan(y);

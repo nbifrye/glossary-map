@@ -86,15 +86,46 @@ function radiiOf(data: GraphData): number[] {
 const HOME: CameraState = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
 
 /**
+ * ホイール操作 1 回分の拡大率を表す指数 (2 を底とする)。d3-zoom と同じく、スクロール量に比例させる。
+ * トラックパッドのピンチ操作は、Ctrl キーを押したホイール操作として小さなスクロール量で届くため、
+ * ほかの操作と同じくらいの速さになるように 10 倍する
+ */
+function wheelExponent(event: WheelEvent): number {
+	const unit =
+		event.deltaMode === WheelEvent.DOM_DELTA_LINE
+			? 0.05
+			: event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+				? 1
+				: 0.002;
+	return -event.deltaY * unit * (event.ctrlKey ? 10 : 1);
+}
+
+/**
  * 視点が、カーソルや指の位置を中心にした拡大・縮小でしか動かないようにする。
  * ドラッグでは平行移動しないようにし、2 本の指によるピンチ操作は、指の中点を中心にした
  * 拡大・縮小だけにする (sigma.js のピンチ操作は、指の動きに合わせて平行移動もするため)。
+ * ホイール操作は、スクロール量に応じて拡大・縮小する (sigma.js は、スクロール量によらず 1 回ごとに 1.7 倍
+ * 拡大・縮小するため、細かいホイール操作が続くトラックパッドでは、少し動かしただけで大きく拡大・縮小する)。
  * また、元の大きさまで縮小すれば全体を表示した状態に戻るように、全体を表示したときの範囲の外は表示しない
  */
 function restrictCamera(sigma: Sigma) {
 	const camera = sigma.getCamera();
 	sigma.getMouseCaptor().on("mousemovebody", (event) => {
 		event.preventSigmaDefault();
+	});
+	sigma.getMouseCaptor().on("wheel", (event) => {
+		event.preventSigmaDefault();
+		if (!(event.original instanceof WheelEvent)) {
+			return;
+		}
+		// ページのスクロールやブラウザの拡大・縮小をしないようにする
+		event.original.preventDefault();
+		const ratio = camera.getBoundedRatio(
+			camera.ratio / 2 ** wheelExponent(event.original),
+		);
+		if (ratio !== camera.ratio) {
+			camera.setState(sigma.getViewportZoomedState(event, ratio));
+		}
 	});
 	sigma.getTouchCaptor().on("touchmove", (event) => {
 		event.preventSigmaDefault();
