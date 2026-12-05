@@ -58,6 +58,11 @@ export interface GraphData {
 	clusterings: Record<ClusteringId, ClusteringResult>;
 	/** 配置のキー (layoutKey で求める) ごとの座標。ノードの順に x と y を並べる */
 	layouts: Record<string, number[]>;
+	/**
+	 * 配置のキーごとの、線が経由する点の座標。線の番号 (edges の番号) をキーとし、経由する順に x と y を並べる。
+	 * 経由する点のない線と、線を直線で描く配置は含めない
+	 */
+	bends: Record<string, Record<string, number[]>>;
 }
 
 /** 配置のキー。用語群別の配置は、クラスタリングごとに別の結果を持つ */

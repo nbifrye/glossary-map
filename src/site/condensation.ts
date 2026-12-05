@@ -1,7 +1,9 @@
+import { isotonic } from "./isotonic.ts";
+
 /**
  * 強連結成分の階層配置の計算。
  * 互いに参照をたどって行き来できる用語の集まり (強連結成分) を 1 つの成分にまとめると、循環のない有向グラフ (DAG) が残る。
- * その DAG を最長経路で層に分け、層の中の成分の並び順を中央値法と隣接交換で調整する
+ * その DAG を最長経路で層に分け、層の中の用語の並び順を中央値法と隣接交換で調整してから、横の位置を決める
  */
 
 /** 成分の並び順を調整する反復の回数。時間ではなく回数で打ち切り、同じデータから同じ配置を得る */
@@ -136,56 +138,108 @@ function weightedMedian(positions: number[]): number {
 		: (lower * right + upper * left) / (left + right);
 }
 
+/** 層に並べた点と、線が経由する仮の点 */
+export interface LayeredOrder {
+	/** 層ごとの、左から順に並べた点。用語の数以上の番号は仮の点 */
+	layers: number[][];
+	/** 線ごとの、上から順に経由する仮の点。隣り合う層を結ぶ線と、同じ層の点を結ぶ線では空にする */
+	bends: number[][];
+}
+
+/**
+ * items のうち value が 0 以上のものだけを value の順に並べ替え、ほかのものは元の位置に残す。
+ * value が等しい場合は、元の並び順を保つ
+ */
+function arrange<T>(items: readonly T[], value: (item: T) => number): T[] {
+	const values = items.map(value);
+	const movable = items
+		.map((_, index) => index)
+		.filter((index) => (values[index] ?? -1) >= 0)
+		.toSorted((a, b) => (values[a] ?? 0) - (values[b] ?? 0) || a - b);
+	let next = 0;
+	return items.map((item, index) =>
+		(values[index] ?? -1) >= 0 ? (items[movable[next++] ?? index] as T) : item,
+	);
+}
+
 /**
  * 層の中の並び順を、線の交差が少なくなるように決める (Gansner ら, 1993)。
- * 2 つ以上の層をまたぐ線には、間の層ごとに仮の点を置く。上から下へ、下から上へと交互に、
- * 隣の層でつながっている点の位置の中央値で並べ替え、そのたびに隣り合う点を入れ替えて交差を減らす。
- * 反復のうち交差が最も少なかった並び順を、仮の点を除いて返す
+ * initial は層ごとの初めの並び順で、groups は用語ごとの集まりの番号 (0 以上) を表す。
+ * 同じ集まりの用語は、initial でも結果でも隣り合わせて並べる。
+ * 2 つ以上の層をまたぐ線には、間の層ごとに仮の点を置き、仮の点はそれぞれ 1 つの集まりとして扱う。
+ * 上から下へ、下から上へと交互に、隣の層でつながっている点の位置の中央値で集まりを並べ替え、
+ * 集まりの中の用語も同じく中央値で並べ替える。そのたびに、隣り合う集まりどうしと、
+ * 集まりの中で隣り合う用語どうしを入れ替えて交差を減らす。
+ * 交差は、用語どうしを結ぶ線ごとに数える。反復のうち交差が最も少なかった並び順を返す
  */
 export function orderLayers(
-	layers: readonly number[],
+	initial: readonly (readonly number[])[],
+	groups: readonly number[],
 	arcs: readonly (readonly [number, number])[],
 	sweeps = ORDER_SWEEPS,
-): number[][] {
-	const count = layers.length;
-	const level = [...layers];
+): LayeredOrder {
+	const count = groups.length;
+	const level = new Array<number>(count).fill(-1);
+	initial.forEach((nodes, layer) => {
+		for (const node of nodes) {
+			level[node] = layer;
+		}
+	});
+	const group = [...groups];
 	const previous = Array.from({ length: count }, () => [] as number[]);
 	const following = Array.from({ length: count }, () => [] as number[]);
 	const sides = [previous, following];
-	for (const [source, target] of arcs) {
+	const order = initial.map((nodes) => [...nodes]);
+	const bends = arcs.map(([source, target]) => {
+		const top = level[source] ?? -1;
+		const bottom = level[target] ?? -1;
+		if (top < 0 || bottom < top) {
+			throw new Error("線は、上の層の点から下の層の点へ向かう必要があります");
+		}
+		const chain: number[] = [];
+		if (top === bottom) {
+			return chain;
+		}
 		let upper = source;
-		for (
-			let layer = (level[source] ?? 0) + 1;
-			layer < (level[target] ?? 0);
-			layer++
-		) {
+		for (let layer = top + 1; layer < bottom; layer++) {
 			const virtual = level.length;
 			level.push(layer);
+			group.push(-1 - virtual);
 			previous.push([]);
 			following.push([]);
 			following[upper]?.push(virtual);
 			previous[virtual]?.push(upper);
+			order[layer]?.push(virtual);
+			chain.push(virtual);
 			upper = virtual;
 		}
 		following[upper]?.push(target);
 		previous[target]?.push(upper);
-	}
-	const order = Array.from(
-		{ length: Math.max(-1, ...layers) + 1 },
-		() => [] as number[],
-	);
-	level.forEach((layer, node) => {
-		order[layer]?.push(node);
+		return chain;
 	});
 	const position = new Array<number>(level.length).fill(0);
-	const index = () => {
-		for (const nodes of order) {
-			nodes.forEach((node, i) => {
-				position[node] = i;
-			});
-		}
+	const place = (nodes: number[], arranged: readonly number[]) => {
+		arranged.forEach((node, i) => {
+			nodes[i] = node;
+			position[node] = i;
+		});
 	};
-	index();
+	for (const nodes of order) {
+		place(nodes, nodes);
+	}
+	/** 層の点を、同じ集まりが続く区切りごとに分ける */
+	const bundle = (nodes: readonly number[]) => {
+		const bundles: number[][] = [];
+		for (const node of nodes) {
+			const last = bundles.at(-1);
+			if (last !== undefined && group[last[0] ?? -1] === group[node]) {
+				last.push(node);
+			} else {
+				bundles.push([node]);
+			}
+		}
+		return bundles;
+	};
 
 	/** 隣り合う層の間の線の交差の数。下の層の位置の転倒の数として数える (Barth ら, 2004) */
 	const crossings = () => {
@@ -215,16 +269,18 @@ export function orderLayers(
 	};
 
 	/**
-	 * left と right を入れ替えると、2 つの点に接する線どうしの交差がいくつ減るか。
+	 * left と right の前後を入れ替えると、2 つの点に接する線どうしの交差がいくつ減るか。
 	 * left を左に置いたときに交差する組と、right を左に置いたときに交差する組を、1 回の走査で数える
 	 */
 	const swapGain = (left: number, right: number) => {
 		let gain = 0;
 		for (const adjacent of sides) {
-			for (const a of adjacent[left] ?? []) {
-				const p = position[a] ?? 0;
-				for (const b of adjacent[right] ?? []) {
-					const q = position[b] ?? 0;
+			const lefts = adjacent[left] ?? [];
+			const rights = adjacent[right] ?? [];
+			for (let i = 0; i < lefts.length; i++) {
+				const p = position[lefts[i] ?? 0] ?? 0;
+				for (let j = 0; j < rights.length; j++) {
+					const q = position[rights[j] ?? 0] ?? 0;
 					gain += p > q ? 1 : p < q ? -1 : 0;
 				}
 			}
@@ -232,22 +288,68 @@ export function orderLayers(
 		return gain;
 	};
 
+	/**
+	 * 隣り合う集まりを入れ替えると、交差がいくつ減るか。
+	 * 2 つの集まりの点の前後はすべて入れ替わり、ほかの点との前後は変わらない
+	 */
+	const bundleGain = (left: readonly number[], right: readonly number[]) => {
+		let gain = 0;
+		for (const a of left) {
+			for (const b of right) {
+				gain += swapGain(a, b);
+			}
+		}
+		return gain;
+	};
+
+	/** 隣り合う点を、交差が減る場合に入れ替える。入れ替えた場合は true を返す */
+	const swapNeighbors = (members: number[]) => {
+		let improved = false;
+		for (let i = 0; i + 1 < members.length; i++) {
+			const left = members[i] as number;
+			const right = members[i + 1] as number;
+			if (swapGain(left, right) > 0) {
+				members[i] = right;
+				members[i + 1] = left;
+				improved = true;
+			}
+		}
+		return improved;
+	};
+
+	/** 2 つ以上の点から成る集まりを含む層か。層の点の集まりは、並び順を変えても変わらない */
+	const grouped = order.map(
+		(nodes) => new Set(nodes.map((node) => group[node])).size < nodes.length,
+	);
+
 	const transpose = () => {
 		for (let improved = true; improved; ) {
 			improved = false;
-			for (const nodes of order) {
-				for (let i = 0; i + 1 < nodes.length; i++) {
-					const left = nodes[i] as number;
-					const right = nodes[i + 1] as number;
-					if (swapGain(left, right) > 0) {
-						nodes[i] = right;
-						nodes[i + 1] = left;
-						position[right] = i;
-						position[left] = i + 1;
+			order.forEach((nodes, layer) => {
+				if (!grouped[layer]) {
+					if (swapNeighbors(nodes)) {
+						place(nodes, nodes);
+						improved = true;
+					}
+					return;
+				}
+				const bundles = bundle(nodes);
+				for (let i = 0; i + 1 < bundles.length; i++) {
+					const left = bundles[i] as number[];
+					const right = bundles[i + 1] as number[];
+					if (bundleGain(left, right) > 0) {
+						bundles[i] = right;
+						bundles[i + 1] = left;
 						improved = true;
 					}
 				}
-			}
+				for (const members of bundles) {
+					if (swapNeighbors(members)) {
+						improved = true;
+					}
+				}
+				place(nodes, bundles.flat());
+			});
 		}
 	};
 
@@ -256,32 +358,16 @@ export function orderLayers(
 	for (let sweep = 0; sweep < sweeps; sweep++) {
 		const downward = sweep % 2 === 0;
 		const adjacent = downward ? previous : following;
+		const neighbors = (node: number) =>
+			(adjacent[node] ?? []).map((other) => position[other] ?? 0);
 		const targets = downward ? order.slice(1) : order.slice(0, -1).toReversed();
 		for (const nodes of targets) {
-			const value = new Map(
-				nodes.map((node) => [
-					node,
-					weightedMedian(
-						(adjacent[node] ?? []).map((other) => position[other] ?? 0),
-					),
-				]),
+			const arranged = arrange(bundle(nodes), (members) =>
+				weightedMedian(members.flatMap(neighbors)),
+			).flatMap((members) =>
+				arrange(members, (node) => weightedMedian(neighbors(node))),
 			);
-			const movable = nodes
-				.filter((node) => (value.get(node) ?? -1) >= 0)
-				.toSorted(
-					(a, b) =>
-						(value.get(a) ?? 0) - (value.get(b) ?? 0) ||
-						(position[a] ?? 0) - (position[b] ?? 0),
-				);
-			let next = 0;
-			nodes.forEach((node, i) => {
-				if ((value.get(node) ?? -1) >= 0) {
-					nodes[i] = movable[next++] as number;
-				}
-			});
-			nodes.forEach((node, i) => {
-				position[node] = i;
-			});
+			place(nodes, arranged);
 		}
 		transpose();
 		const total = crossings();
@@ -290,30 +376,37 @@ export function orderLayers(
 			best = order.map((nodes) => [...nodes]);
 		}
 	}
-	return best.map((nodes) => nodes.filter((node) => node < count));
+	return { layers: best, bends };
+}
+
+/** 強連結成分の階層配置の、層の中の並び順 */
+export interface CondensationOrder extends LayeredOrder {
+	/** 用語ごとの成分の番号。どの用語とも参照し合わない用語は -1 */
+	components: number[];
 }
 
 /**
- * 強連結成分を 1 つの点にまとめた DAG の層と、層の中の並び順。用語の番号を、成分ごとにまとめて層ごとに並べる。
- * どの用語とも参照し合わない用語は含めない
+ * 強連結成分を 1 つの点にまとめた DAG で層を決め、用語を層に並べる。同じ成分の用語は、同じ層に隣り合わせて並べる。
+ * どの用語とも参照し合わない用語は、層に含めない
  */
-export function condensationLevels(
+export function condensationOrder(
 	count: number,
 	arcs: readonly (readonly [number, number])[],
-): number[][][] {
+): CondensationOrder {
 	const connected = new Set(arcs.flat());
-	const components = stronglyConnected(count, arcs).filter((members) =>
-		members.some((node) => connected.has(node)),
+	const members = stronglyConnected(count, arcs).filter((nodes) =>
+		nodes.some((node) => connected.has(node)),
 	);
-	const componentOf = new Map(
-		components.flatMap((members, component) =>
-			members.map((node) => [node, component] as const),
-		),
-	);
+	const components = new Array<number>(count).fill(-1);
+	members.forEach((nodes, component) => {
+		for (const node of nodes) {
+			components[node] = component;
+		}
+	});
 	const condensed = new Map<string, [number, number]>();
 	for (const [source, target] of arcs) {
-		const from = componentOf.get(source) ?? 0;
-		const to = componentOf.get(target) ?? 0;
+		const from = components[source] ?? -1;
+		const to = components[target] ?? -1;
 		if (from !== to) {
 			condensed.set(`${from}-${to}`, [from, to]);
 		}
@@ -321,8 +414,120 @@ export function condensationLevels(
 	const condensedArcs = [...condensed.values()].toSorted(
 		(a, b) => a[0] - b[0] || a[1] - b[1],
 	);
-	const layers = longestPathLayers(components.length, condensedArcs);
-	return orderLayers(layers, condensedArcs).map((nodes) =>
-		nodes.map((component) => components[component] ?? []),
+	const layers = longestPathLayers(members.length, condensedArcs);
+	const initial = Array.from(
+		{ length: Math.max(-1, ...layers) + 1 },
+		() => [] as number[],
 	);
+	members.forEach((nodes, component) => {
+		initial[layers[component] ?? 0]?.push(...nodes);
+	});
+	return { ...orderLayers(initial, components, arcs), components };
+}
+
+/** 横の位置を求め直す反復の回数 */
+const PLACEMENT_SWEEPS = 32;
+
+/**
+ * 線の両端の点の種類 (用語か仮の点か) に応じた、横の位置をそろえる重み。
+ * 両端が仮の点の線を最も重くし、2 つ以上の層をまたぐ線の途中をまっすぐにする (Gansner ら, 1993)
+ */
+const ALIGNMENT_WEIGHTS = [1, 2, 8] as const;
+
+/** 隣の層とつながっていない点を、ほかの点に押されて動けるようにするための小さな重み */
+const LOOSE_WEIGHT = 0.01;
+
+/**
+ * 層に並べた点の横の位置を決める。count 以上の番号は仮の点を表す。
+ * 並び順を保ち、隣り合う点の間を separation 以上空ける。そのうえで、層をまたぐ線の両端の横の位置の差の
+ * 2 乗の重み付きの和が小さくなるように、層ごとに位置を求め直すことを、上から下へ、下から上へと交互に繰り返す
+ */
+export function placeLayers(
+	order: LayeredOrder,
+	arcs: readonly (readonly [number, number])[],
+	count: number,
+	separation: (left: number, right: number) => number,
+	sweeps = PLACEMENT_SWEEPS,
+): number[] {
+	const size = order.bends
+		.flat()
+		.reduce((largest, point) => Math.max(largest, point + 1), count);
+	const level = new Array<number>(size).fill(-1);
+	order.layers.forEach((nodes, layer) => {
+		for (const node of nodes) {
+			level[node] = layer;
+		}
+	});
+	const neighbors = Array.from(
+		{ length: size },
+		() => [] as { node: number; weight: number }[],
+	);
+	arcs.forEach(([source, target], index) => {
+		if (level[source] === level[target]) {
+			return;
+		}
+		const path = [source, ...(order.bends[index] ?? []), target];
+		for (let i = 0; i + 1 < path.length; i++) {
+			const a = path[i] as number;
+			const b = path[i + 1] as number;
+			const weight =
+				ALIGNMENT_WEIGHTS[Number(a >= count) + Number(b >= count)] ?? 1;
+			neighbors[a]?.push({ node: b, weight });
+			neighbors[b]?.push({ node: a, weight });
+		}
+	});
+	const x = new Array<number>(size).fill(0);
+	const align = (
+		nodes: readonly number[],
+		desired: readonly number[],
+		weights?: readonly number[],
+	) => {
+		const before: number[] = [];
+		nodes.forEach((node, i) => {
+			const left = nodes[i - 1];
+			before.push(
+				left === undefined ? 0 : (before[i - 1] ?? 0) + separation(left, node),
+			);
+		});
+		const shifted = isotonic(
+			desired.map((value, i) => value - (before[i] ?? 0)),
+			weights,
+		);
+		nodes.forEach((node, i) => {
+			x[node] = (shifted[i] ?? 0) + (before[i] ?? 0);
+		});
+		return before.at(-1) ?? 0;
+	};
+	for (const nodes of order.layers) {
+		const width = align(
+			nodes,
+			nodes.map(() => 0),
+		);
+		for (const node of nodes) {
+			x[node] = (x[node] ?? 0) - width / 2;
+		}
+	}
+	for (let sweep = 0; sweep < sweeps; sweep++) {
+		const layers = sweep % 2 === 0 ? order.layers : order.layers.toReversed();
+		for (const nodes of layers) {
+			const weights = nodes.map((node) =>
+				(neighbors[node] ?? []).reduce((sum, { weight }) => sum + weight, 0),
+			);
+			const desired = nodes.map((node, i) => {
+				const total = weights[i] ?? 0;
+				return total > 0
+					? (neighbors[node] ?? []).reduce(
+							(sum, { node: other, weight }) => sum + (x[other] ?? 0) * weight,
+							0,
+						) / total
+					: (x[node] ?? 0);
+			});
+			align(
+				nodes,
+				desired,
+				weights.map((weight) => (weight > 0 ? weight : LOOSE_WEIGHT)),
+			);
+		}
+	}
+	return x;
 }
