@@ -147,9 +147,7 @@ test("階層配置では、層ごとに帯を表示する", async ({ page }) => 
 	await expect(bands).toHaveCount(0);
 });
 
-test("強連結成分を凝縮する階層配置でも、層ごとに帯を表示する", async ({
-	page,
-}) => {
+test("強連結成分の階層配置でも、層ごとに帯を表示する", async ({ page }) => {
 	await page.goto("./?layout=condensation");
 	if (
 		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
