@@ -166,6 +166,48 @@ describe("computeGraph", () => {
 		);
 	});
 
+	test("強連結成分の階層配置では、成分の用語を同じ層に並べ、成分の間の参照を上から下へ向ける", () => {
+		// b・c・d が互いに参照し合う成分になる。f はどの用語とも参照し合わない
+		const data = computeGraph(
+			glossary({ a: ["b"], b: ["c"], c: ["d"], d: ["b", "e"], e: [], f: [] }),
+		);
+		const y = (node: number) => data.layouts.condensation?.[node * 2 + 1] ?? 0;
+		expect(new Set([1, 2, 3].map(y)).size).toBe(1);
+		expect(y(0)).toBeGreaterThan(y(1));
+		expect(y(3)).toBeGreaterThan(y(4));
+		// 参照し合わない用語は、一番下の層のさらに下の行に置く
+		expect(y(5)).toBeLessThan(y(4));
+	});
+
+	test("強連結成分の階層配置では、同じ層の用語を描画する大きさに合わせて離す", () => {
+		const data = computeGraph(
+			glossary({ a: ["b", "c"], b: ["c"], c: ["b"], d: ["b"] }),
+		);
+		const positions = data.layouts.condensation ?? [];
+		const x = (node: number) => positions[node * 2] ?? 0;
+		const radius = (node: number) => nodeRadius(data.nodes[node]?.degree ?? 0);
+		expect(Math.abs(x(1) - x(2))).toBeGreaterThanOrEqual(radius(1) + radius(2));
+		expect(Math.abs(x(0) - x(3))).toBeGreaterThanOrEqual(radius(0) + radius(3));
+	});
+
+	test("強連結成分の階層配置では、2 つ以上の層をまたぐ線を、間の層に置いた点を経由して描く", () => {
+		// a → c は、b の層に置いた点を経由する。経由する点は、b と重ならないように離す
+		const data = computeGraph(glossary({ a: ["b", "c"], b: ["c"], c: [] }));
+		const positions = data.layouts.condensation ?? [];
+		const across = data.edges.findIndex(
+			({ source, target }) => source === 0 && target === 2,
+		);
+		const [x, y] = data.bends.condensation?.[across] ?? [];
+		expect(y).toBe(positions[3]);
+		expect(Math.abs((x ?? 0) - (positions[2] ?? 0))).toBeGreaterThanOrEqual(
+			nodeRadius(data.nodes[1]?.degree ?? 0),
+		);
+		// 隣り合う層を結ぶ線は、点を経由しない
+		expect(Object.keys(data.bends.condensation ?? {})).toEqual([
+			String(across),
+		]);
+	});
+
 	test("周辺グラフは、選択した用語と参照先・参照元の用語と、それらの間の線から成る", () => {
 		const full = computeGraph(
 			glossary({ a: ["b"], b: ["c"], c: ["a"], d: ["b"], e: ["d"] }),

@@ -147,6 +147,20 @@ test("階層配置では、層ごとに帯を表示する", async ({ page }) => 
 	await expect(bands).toHaveCount(0);
 });
 
+test("強連結成分の階層配置でも、層ごとに帯を表示する", async ({ page }) => {
+	await page.goto("./?layout=condensation");
+	if (
+		!(await expectGraph(page, /189 語の用語と 444 本の線を表示しています。/))
+	) {
+		return;
+	}
+	await expect(page.getByLabel("配置", { exact: true })).toHaveValue(
+		"condensation",
+	);
+	// 参照し合わない用語の行を含めて 9 行
+	await expect(page.locator(".guide-band")).toHaveCount(9);
+});
+
 test("カーソルの位置を中心に拡大し、ドラッグでは平行移動しない", async ({
 	page,
 }) => {

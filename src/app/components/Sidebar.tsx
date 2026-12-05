@@ -6,7 +6,11 @@ import {
 	OTHER_COLOR,
 } from "../../site/colors.ts";
 import type { GlossarySummary } from "../../site/export.ts";
-import type { GraphData, GraphNode } from "../../site/graph-data.ts";
+import {
+	type GraphData,
+	type GraphNode,
+	LAYOUTS,
+} from "../../site/graph-data.ts";
 import { normalize } from "../../site/search.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -101,15 +105,14 @@ function Controls({ glossaries }: { glossaries: GlossarySummary[] }) {
 						const value = event.currentTarget.value;
 						navigate({
 							layout:
-								value === "clusters" || value === "hierarchy"
-									? value
-									: "forceatlas2",
+								LAYOUTS.find((layout) => layout === value) ?? "forceatlas2",
 						});
 					}}
 				>
 					<option value="forceatlas2">ForceAtlas2</option>
 					<option value="clusters">用語群別</option>
 					<option value="hierarchy">階層</option>
+					<option value="condensation">強連結成分の階層</option>
 				</select>
 				<Icon name="dropDown" class="field-trailing" />
 			</div>

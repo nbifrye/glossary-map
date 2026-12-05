@@ -3,8 +3,18 @@
 export const CLUSTERINGS = ["louvain", "leiden"] as const;
 export type ClusteringId = (typeof CLUSTERINGS)[number];
 
-export const LAYOUTS = ["forceatlas2", "clusters", "hierarchy"] as const;
+export const LAYOUTS = [
+	"forceatlas2",
+	"clusters",
+	"hierarchy",
+	"condensation",
+] as const;
 export type LayoutId = (typeof LAYOUTS)[number];
+
+/** 用語を層に分けて並べる配置。描画では層の帯を示し、画面の大きさに合わせて層の間隔を決める */
+export function isLayered(layout: LayoutId | undefined): boolean {
+	return layout === "hierarchy" || layout === "condensation";
+}
 
 /** グラフの線に含まれる参照の根拠 */
 export interface EdgeReference {
@@ -48,6 +58,11 @@ export interface GraphData {
 	clusterings: Record<ClusteringId, ClusteringResult>;
 	/** 配置のキー (layoutKey で求める) ごとの座標。ノードの順に x と y を並べる */
 	layouts: Record<string, number[]>;
+	/**
+	 * 配置のキーごとの、線が経由する点の座標。線の番号 (edges の番号) をキーとし、経由する順に x と y を並べる。
+	 * 経由する点のない線と、線を直線で描く配置は含めない
+	 */
+	bends: Record<string, Record<string, number[]>>;
 }
 
 /** 配置のキー。用語群別の配置は、クラスタリングごとに別の結果を持つ */

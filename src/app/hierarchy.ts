@@ -1,4 +1,5 @@
 import type { GraphEdge } from "../site/graph-data.ts";
+import { isotonic } from "../site/isotonic.ts";
 
 /** 階層配置の層。y は、描画に使う座標 */
 export interface HierarchyLevel {
@@ -169,29 +170,4 @@ function minimumGaps(
 		gaps.push(gap);
 	});
 	return gaps;
-}
-
-/** 値の並びに最も近い (差の 2 乗和が最小の) 単調非減少な並びを求める (pool adjacent violators) */
-function isotonic(values: readonly number[]): number[] {
-	const blocks: { total: number; count: number }[] = [];
-	for (const value of values) {
-		blocks.push({ total: value, count: 1 });
-		for (;;) {
-			const last = blocks.at(-1);
-			const previous = blocks.at(-2);
-			if (
-				last === undefined ||
-				previous === undefined ||
-				previous.total / previous.count <= last.total / last.count
-			) {
-				break;
-			}
-			blocks.pop();
-			previous.total += last.total;
-			previous.count += last.count;
-		}
-	}
-	return blocks.flatMap(({ total, count }) =>
-		Array<number>(count).fill(total / count),
-	);
 }
