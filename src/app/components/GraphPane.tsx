@@ -87,39 +87,6 @@ function viewportOf(element: HTMLElement): Viewport {
 	return { width: element.clientWidth, height: element.clientHeight };
 }
 
-/** 用語ごとの、参照先と参照元の用語と、参照先と参照元を合わせた線の数 */
-interface Links {
-	neighbors: Set<string>;
-	degree: number;
-}
-
-function linksOf(data: GraphData): Map<string, Links> {
-	const links = new Map(
-		data.nodes.map((node) => [
-			node.slug,
-			{ neighbors: new Set<string>(), degree: 0 },
-		]),
-	);
-	for (const edge of data.edges) {
-		const source = data.nodes[edge.source]?.slug;
-		const target = data.nodes[edge.target]?.slug;
-		if (source === undefined || target === undefined) {
-			continue;
-		}
-		for (const [from, to] of [
-			[source, target],
-			[target, source],
-		] as const) {
-			const link = links.get(from);
-			if (link !== undefined) {
-				link.neighbors.add(to);
-				link.degree++;
-			}
-		}
-	}
-	return links;
-}
-
 /** グラフ全体を表示するときの視点 */
 const HOME: CameraState = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
 
@@ -238,7 +205,6 @@ export function GraphPane({
 	const renderer = useRef<Sigma | undefined>(undefined);
 	const graph = useRef(new Graph({ type: "directed", multi: false }));
 	const current = useRef<GraphData | undefined>(undefined);
-	const links = useRef(new Map<string, Links>());
 	// 描画器の reducer から参照する、強調の状態
 	const highlight = useRef({
 		selected: undefined as string | undefined,
@@ -354,38 +320,24 @@ export function GraphPane({
 			const clustering = data.clusterings[cluster];
 			const target = graph.current;
 			target.clear();
-			drawing.points.forEach(({ key, x, y, bend }, index) => {
+			drawing.points.forEach(({ key, x, y }, index) => {
 				const node = data.nodes[index];
-				// 線が経由する点は、線をつなぐためだけに置き、大きさを持たせない
-				target.addNode(
-					key,
-					bend || node === undefined
-						? { x, y, size: 0, bend: true }
-						: {
-								label: node.heading,
-								x,
-								y,
-								size: nodeRadius(node.degree, node.slug === term),
-								color: nodeColor(
-									clustering.assignment[index] ?? 0,
-									clustering.sizes,
-								),
-							},
-				);
+				target.addNode(key, {
+					label: node?.heading,
+					x,
+					y,
+					size: nodeRadius(node?.degree ?? 0, key === term),
+					color: nodeColor(clustering.assignment[index] ?? 0, clustering.sizes),
+				});
 			});
-			for (const segment of drawing.segments) {
-				const edge = data.edges[segment.edge];
-				target.addEdgeWithKey(segment.key, segment.source, segment.target, {
-					size: 1 + Math.log2(edge?.references.length ?? 1),
-					edge: segment.edge,
-					from: segment.from,
-					to: segment.to,
-					last: segment.last,
-					path: segment.curvature === 0 ? "straight" : "curved",
-					curvature: segment.curvature,
+			for (const edge of drawing.edges) {
+				const references = data.edges[Number(edge.key)]?.references.length;
+				target.addEdgeWithKey(edge.key, edge.source, edge.target, {
+					size: 1 + Math.log2(references ?? 1),
+					path: edge.curvature === 0 ? "straight" : "curved",
+					curvature: edge.curvature,
 				});
 			}
-			links.current = linksOf(data);
 			current.current = data;
 			drawGuides();
 			if (renderer.current === undefined) {
@@ -415,9 +367,6 @@ export function GraphPane({
 			current.current?.nodes.map((node) => [node.slug, node.degree]),
 		);
 		target.forEachNode((slug, attributes) => {
-			if (attributes.bend === true) {
-				return;
-			}
 			const size = nodeRadius(degrees.get(slug) ?? 0, slug === term);
 			if (attributes.size !== size) {
 				target.setNodeAttribute(slug, "size", size);
@@ -458,10 +407,7 @@ export function GraphPane({
 				// 配置ごとに座標の尺度が違っても同じ大きさで描くように、ノードの大きさを画面のピクセルで指定する
 				itemSizesReference: "screen",
 			},
-			nodeReducer: (key, display, attributes) => {
-				if (attributes.bend === true) {
-					return display;
-				}
+			nodeReducer: (key, display) => {
 				const theme = colors();
 				// ラベルは、重ならないように選んだもの (placeLabels の結果) だけを表示する
 				const shown = {
@@ -479,7 +425,7 @@ export function GraphPane({
 					if (key === center) {
 						return { ...shown, zIndex: 2 };
 					}
-					return links.current.get(center)?.neighbors.has(key)
+					return target.areNeighbors(key, center)
 						? { ...shown, zIndex: 1 }
 						: dimmed;
 				}
@@ -488,15 +434,13 @@ export function GraphPane({
 				}
 				return key === state.selected ? { ...shown, zIndex: 2 } : shown;
 			},
-			edgeReducer: (_key, reduced, attributes) => {
+			edgeReducer: (key, reduced, attributes) => {
 				// sigma.js は線の描き方 (path) を属性から読まないため、描画器に渡す値に含める
 				const display = { ...reduced, path: attributes.path as string };
 				const theme = colors();
 				const center = focus();
-				const source = attributes.from as string;
-				const targetNode = attributes.to as string;
-				// 2 つ以上の層をまたぐ線は、参照先の用語で終わる区間にだけ矢印を描く
-				const head = attributes.last === true ? "arrow" : "none";
+				const source = target.source(key);
+				const targetNode = target.target(key);
 				// 層に分ける配置では、線の向きがおおむね上から下と配置から分かるため、
 				// 線が混み合って見えないように、強調する線にだけ矢印を描き、ほかの線を薄くする。
 				// 同じ層の用語どうしを結ぶ線は、配置から向きが分からないため、常に矢印を描く
@@ -505,16 +449,16 @@ export function GraphPane({
 					? {
 							...display,
 							color: theme.quietEdge,
-							head: attributes.path === "curved" ? head : "none",
+							head: attributes.path === "curved" ? "arrow" : "none",
 						}
-					: { ...display, color: theme.edge, head };
+					: { ...display, color: theme.edge, head: "arrow" };
 				if (center !== undefined && target.hasNode(center)) {
 					if (source === center || targetNode === center) {
 						return {
 							...display,
 							color: source === center ? theme.outgoing : theme.incoming,
 							size: display.size + 1,
-							head,
+							head: "arrow",
 							zIndex: 1,
 						};
 					}
@@ -522,7 +466,7 @@ export function GraphPane({
 				}
 				if (state.matches.size > 0) {
 					return state.matches.has(source) && state.matches.has(targetNode)
-						? { ...display, color: theme.edge, head }
+						? { ...display, color: theme.edge, head: "arrow" }
 						: { ...plain, color: theme.dimmedEdge };
 				}
 				return plain;
@@ -546,10 +490,11 @@ export function GraphPane({
 		const updateLabels = () => {
 			const center = focus();
 			const hasCenter = center !== undefined && target.hasNode(center);
-			const link = hasCenter ? links.current.get(center) : undefined;
-			const neighbors = link?.neighbors;
+			const neighbors = hasCenter
+				? new Set(target.neighbors(center))
+				: undefined;
 			const forcedNeighbors =
-				link !== undefined && link.degree <= MAX_NEIGHBOR_LABELS;
+				hasCenter && target.degree(center) <= MAX_NEIGHBOR_LABELS;
 			const ratio = created.getCamera().ratio;
 			const priority = (key: string) =>
 				key === center || key === state.selected
@@ -562,9 +507,6 @@ export function GraphPane({
 				size: number;
 			})[] = [];
 			target.forEachNode((key, attributes) => {
-				if (attributes.bend === true) {
-					return;
-				}
 				// 薄く表示しているノードには、ラベルを表示しない
 				if (neighbors !== undefined && key !== center && !neighbors.has(key)) {
 					return;
@@ -609,9 +551,6 @@ export function GraphPane({
 		created.on("resize", state.scheduleLabels);
 		created.on("afterRender", drawGuides);
 		created.on("enterNode", ({ node }) => {
-			if (target.getNodeAttribute(node, "bend") === true) {
-				return;
-			}
 			state.hovered = node;
 			state.scheduleLabels();
 		});
@@ -620,16 +559,12 @@ export function GraphPane({
 			state.scheduleLabels();
 		});
 		created.on("clickNode", ({ node }) => {
-			if (target.getNodeAttribute(node, "bend") === true) {
-				return;
-			}
 			navigate({ term: node });
 			openPanel.value = "detail";
 		});
 		created.on("clickEdge", ({ edge }) => {
 			const shown = current.current;
-			const selected =
-				shown?.edges[target.getEdgeAttribute(edge, "edge") as number];
+			const selected = shown?.edges[Number(edge)];
 			if (shown === undefined || selected === undefined) {
 				return;
 			}
