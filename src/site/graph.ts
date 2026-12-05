@@ -4,6 +4,7 @@ import louvain from "graphology-communities-louvain";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 import Random from "java-random";
 import { Clustering, LeidenAlgorithm, Network } from "networkanalysis-ts";
+import { condensationLevels } from "./condensation.ts";
 import type { SiteGlossary } from "./data.ts";
 import {
 	CLUSTERINGS,
@@ -264,24 +265,85 @@ function hierarchyLayout(
 		(a, b) => a - b,
 	);
 	const levelOf = new Map(levels.map((y, level) => [y, level]));
-	const xs = [...points.values()].map(({ x }) => x);
+	return levelPositions(
+		count,
+		new Map(
+			[...points].map(([node, { x, y }]) => [
+				node,
+				{ x, level: levelOf.get(y) ?? 0 },
+			]),
+		),
+		levels.length,
+	);
+}
+
+/**
+ * 層の番号と横の位置から、階層の座標を求める。sigma では y が大きいほど上に描くため、上の層ほど大きな値にする。
+ * places に含まない用語は、どの用語とも参照し合わない用語として、一番下の層のさらに下の行に並べる
+ */
+function levelPositions(
+	count: number,
+	places: ReadonlyMap<number, { x: number; level: number }>,
+	levelCount: number,
+): number[] {
+	const xs = [...places.values()].map(({ x }) => x);
 	const left = xs.length > 0 ? Math.min(...xs) : 0;
 	const width = xs.length > 0 ? Math.max(...xs) - left : 0;
 	const isolated = Array.from({ length: count }, (_, node) => node).filter(
-		(node) => !connected.has(node),
+		(node) => !places.has(node),
 	);
 	const result = new Array<number>(count * 2).fill(0);
-	for (const [node, { x, y }] of points) {
+	for (const [node, { x, level }] of places) {
 		result[node * 2] = x;
-		// sigma では y が大きいほど上に描くため、上の層ほど大きな値にする
-		result[node * 2 + 1] = -(levelOf.get(y) ?? 0) * HIERARCHY_LEVEL_GAP;
+		result[node * 2 + 1] = -level * HIERARCHY_LEVEL_GAP;
 	}
 	// 行の両端に余白を残して等間隔に並べ、層の番号の表示と重ならないようにする
 	isolated.forEach((node, index) => {
 		result[node * 2] = left + (width * (index + 1)) / (isolated.length + 1);
-		result[node * 2 + 1] = -levels.length * HIERARCHY_LEVEL_GAP;
+		result[node * 2 + 1] = -levelCount * HIERARCHY_LEVEL_GAP;
 	});
 	return result;
+}
+
+/** 強連結成分を凝縮する階層配置で、同じ成分の用語どうしと、隣り合う成分どうしの間隔 */
+const MEMBER_GAP = 8;
+const COMPONENT_GAP = 32;
+
+/**
+ * 強連結成分を凝縮する階層配置。互いに参照し合う用語の集まりを 1 つの成分として層を決め、
+ * 成分の用語は同じ層に隣り合わせて並べる。各層は中央をそろえる
+ */
+function condensationLayout(
+	count: number,
+	edges: GraphEdge[],
+	radii: readonly number[],
+): number[] {
+	const levels = condensationLevels(
+		count,
+		edges.map(({ source, target }) => [source, target] as const),
+	);
+	const places = new Map<number, { x: number; level: number }>();
+	levels.forEach((components, level) => {
+		const xs: { node: number; x: number }[] = [];
+		let cursor = 0;
+		components.forEach((members, component) => {
+			if (component > 0) {
+				cursor += COMPONENT_GAP;
+			}
+			members.forEach((node, index) => {
+				if (index > 0) {
+					cursor += MEMBER_GAP;
+				}
+				const radius = radii[node] ?? 0;
+				xs.push({ node, x: cursor + radius });
+				cursor += radius * 2;
+			});
+		});
+		for (const { node, x } of xs) {
+			places.set(node, { x: x - cursor / 2, level });
+		}
+	});
+	return levelPositions(count, places, levels.length);
 }
 
 /** データ量を抑えるため、座標を小数点以下 2 桁に丸める */
@@ -295,16 +357,12 @@ function computeLayouts(
 	clusterings: Record<ClusteringId, ClusteringResult>,
 ): Record<string, number[]> {
 	const count = nodes.length;
+	// 周辺グラフでも、描画と同じく全体グラフでの参照先と参照元の数から大きさを決める
+	const radii = nodes.map(({ degree }) => nodeRadius(degree));
 	const layouts: Record<string, number[]> = {
 		forceatlas2: round(forceAtlas2Layout(count, edges)),
-		// 周辺グラフでも、描画と同じく全体グラフでの参照先と参照元の数から大きさを決める
-		hierarchy: round(
-			hierarchyLayout(
-				count,
-				edges,
-				nodes.map(({ degree }) => nodeRadius(degree)),
-			),
-		),
+		hierarchy: round(hierarchyLayout(count, edges, radii)),
+		condensation: round(condensationLayout(count, edges, radii)),
 	};
 	for (const clustering of CLUSTERINGS) {
 		layouts[layoutKey("clusters", clustering)] = round(

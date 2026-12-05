@@ -10,6 +10,7 @@ import {
 } from "../../site/colors.ts";
 import {
 	type GraphData,
+	isLayered,
 	type LayoutId,
 	layoutKey,
 	nodeRadius,
@@ -194,7 +195,7 @@ export function GraphPane({
 }) {
 	const container = useRef<HTMLDivElement>(null);
 	const guides = useRef<HTMLDivElement>(null);
-	/** 階層配置で表示している層。階層配置以外では undefined */
+	/** 層に分ける配置で表示している層。ほかの配置では undefined */
 	const levels = useRef<HierarchyLevel[] | undefined>(undefined);
 	const shownLayout = useRef<LayoutId | undefined>(undefined);
 	const renderer = useRef<Sigma | undefined>(undefined);
@@ -225,7 +226,7 @@ export function GraphPane({
 		[],
 	);
 
-	// 階層配置では、描画する領域の大きさが変わったら層の間隔を合わせ直す
+	// 層に分ける配置では、描画する領域の大きさが変わったら層の間隔を合わせ直す
 	useEffect(() => {
 		const element = container.current;
 		if (element === null) {
@@ -234,10 +235,11 @@ export function GraphPane({
 		const observer = new ResizeObserver(() => {
 			const data = current.current;
 			const { cluster } = appState.peek();
-			if (data === undefined || shownLayout.current !== "hierarchy") {
+			const layout = shownLayout.current;
+			if (data === undefined || layout === undefined || !isLayered(layout)) {
 				return;
 			}
-			const positions = data.layouts[layoutKey("hierarchy", cluster)];
+			const positions = data.layouts[layoutKey(layout, cluster)];
 			if (positions === undefined) {
 				return;
 			}
@@ -263,7 +265,7 @@ export function GraphPane({
 	}, []);
 
 	/**
-	 * 階層配置の層の帯を、グラフの表示位置に合わせて描く。
+	 * 層に分ける配置の層の帯を、グラフの表示位置に合わせて描く。
 	 * 帯は横向きのため、グラフを回転できないようにしている
 	 */
 	function drawGuides() {
@@ -319,7 +321,7 @@ export function GraphPane({
 			if (positions === undefined) {
 				throw new Error("配置の結果がありません");
 			}
-			if (layout === "hierarchy") {
+			if (isLayered(layout)) {
 				// 描画する領域の大きさに合わせて、層の間隔と層の中のノードの並びを調整する
 				const fitted = fitHierarchy(
 					positions,
@@ -451,9 +453,9 @@ export function GraphPane({
 				const center = focus();
 				const source = target.source(key);
 				const targetNode = target.target(key);
-				// 階層配置では、線の向きがおおむね上から下と配置から分かるため、
+				// 層に分ける配置では、線の向きがおおむね上から下と配置から分かるため、
 				// 線が混み合って見えないように、強調する線にだけ矢印を描き、ほかの線を薄くする
-				const quiet = shownLayout.current === "hierarchy";
+				const quiet = isLayered(shownLayout.current);
 				const plain = quiet
 					? { ...display, color: theme.quietEdge }
 					: { ...display, color: theme.edge, head: "arrow" };

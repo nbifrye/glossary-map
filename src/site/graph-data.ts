@@ -3,8 +3,18 @@
 export const CLUSTERINGS = ["louvain", "leiden"] as const;
 export type ClusteringId = (typeof CLUSTERINGS)[number];
 
-export const LAYOUTS = ["forceatlas2", "clusters", "hierarchy"] as const;
+export const LAYOUTS = [
+	"forceatlas2",
+	"clusters",
+	"hierarchy",
+	"condensation",
+] as const;
 export type LayoutId = (typeof LAYOUTS)[number];
+
+/** 用語を層に分けて並べる配置。描画では層の帯を示し、画面の大きさに合わせて層の間隔を決める */
+export function isLayered(layout: LayoutId | undefined): boolean {
+	return layout === "hierarchy" || layout === "condensation";
+}
 
 /** グラフの線に含まれる参照の根拠 */
 export interface EdgeReference {
