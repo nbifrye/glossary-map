@@ -49,12 +49,24 @@ test("2 つ以上の層をまたぐ線を、経由する点の間の区間に分
 	expect(bend?.y).toBe(d?.y);
 });
 
+test("同じ層の用語どうしを結ぶ線だけを、弧で描く", () => {
+	const drawing = drawingOf(data, "condensation", "louvain", {
+		width: 400,
+		height: 400,
+	});
+	const curved = drawing.segments
+		.filter(({ curvature }) => curvature !== 0)
+		.map(({ key }) => key);
+	expect(curved).toEqual(["0", "2"]);
+});
+
 test("層に分けない配置では、線を区間に分けない", () => {
 	const drawing = drawingOf(data, "forceatlas2", "louvain", {
 		width: 400,
 		height: 400,
 	});
 	expect(drawing.levels).toBeUndefined();
+	expect(drawing.segments.every(({ curvature }) => curvature === 0)).toBe(true);
 	expect(drawing.segments.map(({ key }) => key)).toEqual([
 		"0",
 		"1",

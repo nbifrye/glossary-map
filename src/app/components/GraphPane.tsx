@@ -1,7 +1,12 @@
 import Graph from "graphology";
 import { useEffect, useRef, useState } from "preact/hooks";
 import Sigma from "sigma";
-import { extremityArrow } from "sigma/rendering";
+import {
+	extremityArrow,
+	pathCurved,
+	pathLine,
+	pathLoop,
+} from "sigma/rendering";
 import type { CameraState } from "sigma/types";
 import {
 	CLUSTER_COLORS,
@@ -53,6 +58,14 @@ const THEMES = {
 		incoming: "#ffb68a",
 	},
 } as const;
+
+/**
+ * 同じ層の用語どうしを結ぶ線の描き方。曲がり具合は、線の curvature 属性で決める。
+ * sigma.js は互いに参照し合う 2 語の線の曲がり具合を自動で振り分けて上書きするため、その振り分け (spread) を外す
+ */
+function sameLevelPath() {
+	return { ...pathCurved(), spread: undefined };
+}
 
 /** 強調した用語の隣の用語は、この数までならラベルを必ず表示する。多いとラベルが重なるため、少なめにする */
 const MAX_NEIGHBOR_LABELS = 12;
@@ -368,6 +381,8 @@ export function GraphPane({
 					from: segment.from,
 					to: segment.to,
 					last: segment.last,
+					path: segment.curvature === 0 ? "straight" : "curved",
+					curvature: segment.curvature,
 				});
 			}
 			links.current = linksOf(data);
@@ -426,7 +441,11 @@ export function GraphPane({
 		const colors = () => (state.dark ? THEMES.dark : THEMES.light);
 		const created = new Sigma(target, element, {
 			primitives: {
-				edges: { extremities: [extremityArrow()], defaultHead: "none" },
+				edges: {
+					paths: [pathLine(), pathLoop(), sameLevelPath()],
+					extremities: [extremityArrow()],
+					defaultHead: "none",
+				},
 			},
 			settings: {
 				enableEdgeEvents: true,
@@ -469,7 +488,9 @@ export function GraphPane({
 				}
 				return key === state.selected ? { ...shown, zIndex: 2 } : shown;
 			},
-			edgeReducer: (_key, display, attributes) => {
+			edgeReducer: (_key, reduced, attributes) => {
+				// sigma.js は線の描き方 (path) を属性から読まないため、描画器に渡す値に含める
+				const display = { ...reduced, path: attributes.path as string };
 				const theme = colors();
 				const center = focus();
 				const source = attributes.from as string;
@@ -477,10 +498,15 @@ export function GraphPane({
 				// 2 つ以上の層をまたぐ線は、参照先の用語で終わる区間にだけ矢印を描く
 				const head = attributes.last === true ? "arrow" : "none";
 				// 層に分ける配置では、線の向きがおおむね上から下と配置から分かるため、
-				// 線が混み合って見えないように、強調する線にだけ矢印を描き、ほかの線を薄くする
+				// 線が混み合って見えないように、強調する線にだけ矢印を描き、ほかの線を薄くする。
+				// 同じ層の用語どうしを結ぶ線は、配置から向きが分からないため、常に矢印を描く
 				const quiet = isLayered(shownLayout.current);
 				const plain = quiet
-					? { ...display, color: theme.quietEdge }
+					? {
+							...display,
+							color: theme.quietEdge,
+							head: attributes.path === "curved" ? head : "none",
+						}
 					: { ...display, color: theme.edge, head };
 				if (center !== undefined && target.hasNode(center)) {
 					if (source === center || targetNode === center) {
