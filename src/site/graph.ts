@@ -306,8 +306,8 @@ function levelPositions(
 }
 
 /**
- * 強連結成分の階層配置で、同じ成分の用語どうし・隣り合う成分どうし・線が経由する点とほかの点の間隔。
- * 線が経由する点の間隔を狭くし、層をまたぐ線が多くても横幅が広がりすぎないようにする
+ * 強連結成分の階層配置で、同じ成分の用語どうし・隣り合う成分どうし・層をまたぐ線の仮の点とほかの点の間隔。
+ * 仮の点の間隔を狭くし、層をまたぐ線が多くても横幅が広がりすぎないようにする
  */
 const MEMBER_GAP = 8;
 const COMPONENT_GAP = 32;
@@ -315,13 +315,13 @@ const BEND_GAP = 4;
 
 /**
  * 強連結成分の階層配置。参照をたどって互いに行き来できる用語の集まりを 1 つの成分として層を決め、
- * 成分の用語は同じ層に隣り合わせて並べる。2 つ以上の層をまたぐ線は、間の層ごとに置いた点を経由して描く
+ * 成分の用語は同じ層に隣り合わせて並べる
  */
 function condensationLayout(
 	count: number,
 	edges: GraphEdge[],
 	radii: readonly number[],
-): { positions: number[]; bends: Record<string, number[]> } {
+): number[] {
 	const arcs = edges.map(({ source, target }) => [source, target] as const);
 	const order = condensationOrder(count, arcs);
 	const radius = (point: number) => (point < count ? (radii[point] ?? 0) : 0);
@@ -334,32 +334,15 @@ function condensationLayout(
 					: COMPONENT_GAP;
 		return radius(left) + radius(right) + gap;
 	});
-	const levelOf = new Map(
-		order.layers.flatMap((points, level) =>
-			points.map((point) => [point, level] as const),
-		),
-	);
 	const places = new Map<number, { x: number; level: number }>();
-	for (const [point, level] of levelOf) {
-		if (point < count) {
-			places.set(point, { x: xs[point] ?? 0, level });
-		}
-	}
-	const bends: Record<string, number[]> = {};
-	order.bends.forEach((chain, edge) => {
-		if (chain.length > 0) {
-			bends[edge] = round(
-				chain.flatMap((point) => [
-					xs[point] ?? 0,
-					-(levelOf.get(point) ?? 0) * HIERARCHY_LEVEL_GAP,
-				]),
-			);
+	order.layers.forEach((points, level) => {
+		for (const point of points) {
+			if (point < count) {
+				places.set(point, { x: xs[point] ?? 0, level });
+			}
 		}
 	});
-	return {
-		positions: levelPositions(count, places, order.layers.length),
-		bends,
-	};
+	return levelPositions(count, places, order.layers.length);
 }
 
 /** データ量を抑えるため、座標を小数点以下 2 桁に丸める */
@@ -371,22 +354,21 @@ function computeLayouts(
 	nodes: readonly GraphNode[],
 	edges: GraphEdge[],
 	clusterings: Record<ClusteringId, ClusteringResult>,
-): Pick<GraphData, "layouts" | "bends"> {
+): Record<string, number[]> {
 	const count = nodes.length;
 	// 周辺グラフでも、描画と同じく全体グラフでの参照先と参照元の数から大きさを決める
 	const radii = nodes.map(({ degree }) => nodeRadius(degree));
-	const condensation = condensationLayout(count, edges, radii);
 	const layouts: Record<string, number[]> = {
 		forceatlas2: round(forceAtlas2Layout(count, edges)),
 		hierarchy: round(hierarchyLayout(count, edges, radii)),
-		condensation: round(condensation.positions),
+		condensation: round(condensationLayout(count, edges, radii)),
 	};
 	for (const clustering of CLUSTERINGS) {
 		layouts[layoutKey("clusters", clustering)] = round(
 			clusterLayout(count, edges, clusterings[clustering].assignment),
 		);
 	}
-	return { layouts, bends: { condensation: condensation.bends } };
+	return layouts;
 }
 
 /**
@@ -458,7 +440,7 @@ export function computeGraph(entry: SiteGlossary): GraphData {
 		nodes,
 		edges,
 		clusterings,
-		...computeLayouts(nodes, edges, clusterings),
+		layouts: computeLayouts(nodes, edges, clusterings),
 	};
 }
 
@@ -505,7 +487,7 @@ export function computeNeighborhood(full: GraphData, slug: string): GraphData {
 		nodes: members.map((node) => full.nodes[node] as GraphNode),
 		edges,
 		clusterings,
-		...computeLayouts(
+		layouts: computeLayouts(
 			members.map((node) => full.nodes[node] as GraphNode),
 			edges,
 			clusterings,

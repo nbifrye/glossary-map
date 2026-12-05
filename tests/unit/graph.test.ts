@@ -190,24 +190,6 @@ describe("computeGraph", () => {
 		expect(Math.abs(x(0) - x(3))).toBeGreaterThanOrEqual(radius(0) + radius(3));
 	});
 
-	test("強連結成分の階層配置では、2 つ以上の層をまたぐ線を、間の層に置いた点を経由して描く", () => {
-		// a → c は、b の層に置いた点を経由する。経由する点は、b と重ならないように離す
-		const data = computeGraph(glossary({ a: ["b", "c"], b: ["c"], c: [] }));
-		const positions = data.layouts.condensation ?? [];
-		const across = data.edges.findIndex(
-			({ source, target }) => source === 0 && target === 2,
-		);
-		const [x, y] = data.bends.condensation?.[across] ?? [];
-		expect(y).toBe(positions[3]);
-		expect(Math.abs((x ?? 0) - (positions[2] ?? 0))).toBeGreaterThanOrEqual(
-			nodeRadius(data.nodes[1]?.degree ?? 0),
-		);
-		// 隣り合う層を結ぶ線は、点を経由しない
-		expect(Object.keys(data.bends.condensation ?? {})).toEqual([
-			String(across),
-		]);
-	});
-
 	test("周辺グラフは、選択した用語と参照先・参照元の用語と、それらの間の線から成る", () => {
 		const full = computeGraph(
 			glossary({ a: ["b"], b: ["c"], c: ["a"], d: ["b"], e: ["d"] }),
